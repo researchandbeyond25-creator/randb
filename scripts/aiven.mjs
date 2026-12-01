@@ -19,7 +19,7 @@
 // TLS matches sslOptions() in src/lib/db.ts: certificate and hostname verification stay on
 // and TLS parameters in the URL are stripped so they cannot override it.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import pg from 'pg';
 
 const SSL_URL_PARAMS = ['ssl', 'sslmode', 'sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation'];
@@ -65,6 +65,21 @@ for (const [name, value] of [['AIVEN_TARGET_DB', TARGET_DB], ['AIVEN_APP_USER', 
     console.error(`${name} must be a plain lowercase identifier; got ${JSON.stringify(value)}`);
     process.exit(1);
   }
+}
+
+// The runtime role must never be the administrative role: provision() resets the
+// password of the role it is given, which would silently rotate the admin credential and
+// would also hand the application full administrative rights.
+try {
+  const adminUser = decodeURIComponent(new URL(sanitize(ADMIN_URL)).username);
+  if (adminUser && adminUser.toLowerCase() === APP_USER.toLowerCase()) {
+    console.error(`AIVEN_APP_USER is "${APP_USER}", which is the administrative user in AIVEN_ADMIN_URL.`);
+    console.error('Set AIVEN_APP_USER to a separate restricted role, such as rb_app.');
+    process.exit(1);
+  }
+} catch {
+  console.error('AIVEN_ADMIN_URL is not a valid connection URL.');
+  process.exit(1);
 }
 
 /** Identifier quoting for the few statements that cannot take a parameter. */
@@ -174,12 +189,14 @@ async function provision() {
       console.log(`✔ created database ${TARGET_DB}`);
     }
     const role = await admin.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [APP_USER]);
+    // CREATE/ALTER ROLE are utility statements: PostgreSQL does not accept bind
+    // parameters in them, so the password is escaped as a literal by the driver.
+    const literal = admin.escapeLiteral(password);
     if (role.rowCount) {
-      // Parameterized value, applied through format() so the password never lands in a log.
-      await admin.query(`ALTER ROLE ${q(APP_USER)} WITH LOGIN PASSWORD $1`, [password]);
+      await admin.query(`ALTER ROLE ${q(APP_USER)} WITH LOGIN PASSWORD ${literal}`);
       console.log(`✔ updated the password for existing role ${APP_USER}`);
     } else {
-      await admin.query(`CREATE ROLE ${q(APP_USER)} WITH LOGIN PASSWORD $1 NOSUPERUSER NOCREATEDB NOCREATEROLE`, [password]);
+      await admin.query(`CREATE ROLE ${q(APP_USER)} WITH LOGIN PASSWORD ${literal} NOSUPERUSER NOCREATEDB NOCREATEROLE`);
       console.log(`✔ created restricted role ${APP_USER}`);
     }
     await admin.query(`GRANT CONNECT ON DATABASE ${q(TARGET_DB)} TO ${q(APP_USER)}`);
@@ -188,6 +205,32 @@ async function provision() {
     await admin.end();
   }
   await grant();
+  wireTestEnv();
+}
+
+/**
+ * Writes the restricted runtime connection string into .env.cloud-test, so the runtime
+ * password never has to be copied by hand or shown on screen. Both files are git-ignored.
+ */
+function wireTestEnv(file = '.env.cloud-test') {
+  const password = process.env.AIVEN_APP_PASSWORD;
+  if (!password) return;
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    console.log(`(${file} not found; skipping)`);
+    return;
+  }
+  const admin = new URL(sanitize(ADMIN_URL));
+  const runtime = new URL(`postgresql://${admin.host}`);
+  runtime.username = encodeURIComponent(APP_USER);
+  runtime.password = encodeURIComponent(password);
+  runtime.pathname = `/${TARGET_DB}`;
+  const line = `DATABASE_URL=${runtime.href}`;
+  text = /^DATABASE_URL=.*$/m.test(text) ? text.replace(/^DATABASE_URL=.*$/m, line) : `${text}\n${line}`;
+  writeFileSync(file, text, { mode: 0o600 });
+  console.log(`✔ wrote the ${APP_USER} connection string into ${file} (value not shown)`);
 }
 
 /** Only what the application actually uses: DML on tables, sequence use, no DDL. */
@@ -336,7 +379,7 @@ async function verify() {
 }
 
 const command = process.argv[2];
-const commands = { inspect, provision, migrate, verify, grant };
+const commands = { inspect, provision, migrate, verify, grant, wireTestEnv };
 if (!commands[command]) {
   console.error(`Usage: node --env-file=<ignored env file> scripts/aiven.mjs <${Object.keys(commands).join('|')}>`);
   process.exit(1);
