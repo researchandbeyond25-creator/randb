@@ -1,0 +1,45 @@
+# Dependencies and generated application output
+node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.vitest/
+.cache/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local secrets and credentials; retain the sanitized template
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+
+# Private runtime data and backup artifacts
+storage/
+backups/
+_private_backups/
+*.dump
+*.backup
+*.sql.gz
+*.bak
+
+# Local logs and tool state
+.qodo/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+
+# Operating-system metadata
+.DS_Store
+Thumbs.db

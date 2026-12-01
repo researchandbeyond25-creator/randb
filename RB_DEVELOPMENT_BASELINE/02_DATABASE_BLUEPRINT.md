@@ -1,0 +1,23 @@
+# Logical database blueprint
+New business IDs UUID; preserve legacy IDs via mapping. TIMESTAMPTZ UTC; NUMERIC money with currency and explicit rounding; FK/UNIQUE/CHECK/NOT NULL; atomic transactions; concurrency control; validated JSONB only where suitable; query-driven indexes; versioned migration ledger; entity-specific retention. No physical schema authorized yet.
+## Relationships
+User M:N role M:N permission; user 1:N session; contact M:N organization; contact 1:N lead; conversations M:N participants, 1:N messages; lead 1:N opportunity; opportunity 1:N quote; quote 1:N version; accepted version 0:1 order initially; order 1:N projects and invoices; invoice M:N payments via allocations; project 1:N milestones/tasks/datasets/deliverables; project M:N researchers via assignments; dataset and deliverable 1:N versions; journal 1:N lines; file 1:N authorized links. Guest identity links to contact only through verified ownership. QA approval references exact deliverable version. Financial readiness gates project activation.
+## Candidate entity groups (not exhaustive physical tables)
+- IAM: users, user_identities, user_sessions, roles, permissions, user_roles, role_permissions, guest_sessions, identity_claims.
+- Configuration: business_profiles, departments, configuration_definitions, configuration_values, configuration_versions, approval_policies.
+- CMS: pages, page_versions, page_sections, content_translations, navigation_menus, navigation_items, theme_versions, seo_metadata, redirects, publishing_history.
+- Storage: file_records, file_versions, file_links, file_access_events, file_scan_results, retention_policies, legal_holds.
+- Integrations: integration_providers, integration_connections, integration_credentials, webhook_events, sync_runs, marketing_accounts, campaigns, ad_sets, ads, marketing_insights, marketing_touchpoints, attribution_records, tracking_events, conversion_dispatches.
+- Forms: forms, form_versions, form_fields, form_submissions, external_form_mappings, landing_pages, landing_page_versions.
+- CRM: contacts, contact_methods, organizations, contact_organization_links, client_accounts, leads, lead_assignments, opportunities, sales_pipelines, pipeline_stages, stage_history, crm_activities, crm_tasks, contact_merge_history.
+- Communications: communication_channels, channel_accounts, conversations, conversation_participants, conversation_assignments, messages, message_attachments, message_receipts, conversation_notes, agent_availability.
+- Commercial: service_categories, services, service_versions, service_variants, service_packages, service_addons, rate_cards, pricing_rules, pricing_rule_versions, technical_assessments, quotations, quotation_versions, quotation_items, quotation_acceptances, commercial_orders, commercial_order_items, agreements, agreement_versions, change_requests.
+- Research: research_projects, project_templates, workflow_versions, project_workflow_instances, project_milestones, project_tasks, task_dependencies, research_datasets, dataset_versions, dataset_lineage, analysis_records, project_risks.
+- Workforce/QA: resource_profiles, resource_engagements, skills, resource_skills, project_assignments, resource_work_orders, timesheets, quality_reviews, quality_findings, quality_approvals, project_revisions, deliverables, deliverable_versions, delivery_packages, client_acceptances.
+- Portals: organization_memberships, portal_preferences, support_tickets, portal_access_events.
+- Finance: financial_accounts, accounting_periods, journal_entries, journal_lines, invoices, invoice_items, payments, payment_allocations, credit_notes, refunds, expenses, compensation_claims, resource_payables, settlements.
+- Events: business_events, outbox_events, background_jobs, job_attempts, notifications, notification_preferences, notification_deliveries, notification_templates, sla_policies, automation_workflows, automation_versions, automation_runs, approval_requests.
+- AI/BI: ai_providers, ai_models, prompt_versions, ai_execution_records, knowledge_documents, knowledge_access_rules, kpi_definitions, report_definitions, dashboard_definitions.
+- Operations: audit_events, consent_records, security_events, data_subject_requests, migration_history, backup_records, system_health_events.
+## Migration
+admins -> users/roles; services -> versioned catalog; testimonials/faqs -> CMS; settings -> typed config; inquiries -> contacts/leads; inquiry_files -> file metadata/R2. Preserve source IDs, references, timestamps, checksums and provenance. Completed inquiry is not automatically won/paid/completed project. Backup, dry run, reconcile counts/checksums, verify access, accept, then separately authorize retirement. Never drop legacy tables by default.
