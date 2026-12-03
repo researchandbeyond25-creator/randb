@@ -35,7 +35,10 @@ export function sanitizeConnectionString(raw) {
 export function sslOptions() {
   if (process.env.DATABASE_SSL !== 'true') return undefined;
   const inline = process.env.DATABASE_CA_CERT?.trim();
-  if (inline) return { rejectUnauthorized: true, ca: inline };
+  // Hostinger's .env importer cannot carry a multi-line value, so the CA may arrive as a
+  // single line with its newlines written as the two characters backslash + n. A real PEM
+  // never contains that sequence, so a genuine multi-line value passes through unchanged.
+  if (inline) return { rejectUnauthorized: true, ca: inline.replace(/\\n/g, '\n') };
   const file = process.env.DATABASE_CA_CERT_FILE?.trim();
   if (file) return { rejectUnauthorized: true, ca: readFileSync(file, 'utf8') };
   return { rejectUnauthorized: true };
