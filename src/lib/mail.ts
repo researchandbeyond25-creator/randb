@@ -24,6 +24,11 @@ function getTransporter(): Transporter | null {
   return transporter;
 }
 
+/** Whether SMTP is configured at all, so callers can log the reason mail was not sent. */
+export function smtpConfigured(): boolean {
+  return Boolean(process.env.SMTP_HOST);
+}
+
 type MailInput = { to: string; subject: string; html: string; text: string; replyTo?: string };
 
 export async function sendMail(mail: MailInput): Promise<void> {

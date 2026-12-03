@@ -350,7 +350,7 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
               <p className="mt-3 text-center text-sm text-muted">{t.note}</p>
               <p className="mt-2 text-center text-sm text-muted">
                 <a className="underline" href={`${lang === 'en' ? '/en' : ''}/privacy${campaign}`}>
-                  {lang === 'bn' ? 'গোপনীয়তা নীতি (খসড়া)' : 'Privacy Policy draft'}
+                  {lang === 'bn' ? 'গোপনীয়তা নীতি' : 'Privacy Policy'}
                 </a>
               </p>
             </form>

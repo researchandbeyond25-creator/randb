@@ -122,8 +122,8 @@ export default function Footer({ lang, settings, campaign }: { lang: Lang; setti
 
       <div className="border-t border-white/10">
         <nav className="mx-auto flex max-w-6xl flex-wrap gap-x-6 px-4 pt-4 text-sm sm:px-6" aria-label={lang === 'bn' ? 'নীতি ও শর্ত' : 'Policies'}>
-          <a className="inline-flex min-h-10 items-center underline" href={policyBase + '/privacy' + campaign}>{lang === 'bn' ? 'গোপনীয়তা নীতি (খসড়া)' : 'Privacy Policy draft'}</a>
-          <a className="inline-flex min-h-10 items-center underline" href={policyBase + '/terms' + campaign}>{lang === 'bn' ? 'সেবার শর্তাবলি (খসড়া)' : 'Terms of Service draft'}</a>
+          <a className="inline-flex min-h-10 items-center underline" href={policyBase + '/privacy' + campaign}>{lang === 'bn' ? 'গোপনীয়তা নীতি' : 'Privacy Policy'}</a>
+          <a className="inline-flex min-h-10 items-center underline" href={policyBase + '/terms' + campaign}>{lang === 'bn' ? 'সেবার শর্তাবলি' : 'Terms of Service'}</a>
         </nav>
         <p className="mx-auto max-w-6xl px-4 py-5 text-sm text-white/50 sm:px-6">
           © {new Date().getFullYear()} {companyName}. {t.footer.rights}

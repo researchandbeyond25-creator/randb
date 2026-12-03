@@ -1,7 +1,7 @@
 ﻿import { afterEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/inquiries/route';
 import { transaction } from '@/lib/db';
-import { sendMail } from '@/lib/mail';
+import { sendMail, smtpConfigured } from '@/lib/mail';
 
 vi.mock('@/lib/db', () => ({ query: vi.fn().mockResolvedValue([]), queryOne: vi.fn(), transaction: vi.fn() }));
 vi.mock('@/lib/mail', async (importOriginal) => ({
@@ -67,5 +67,101 @@ describe('public inquiry route', () => {
     expect(sendMail).toHaveBeenCalledTimes(2);
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'owner@example.test' }));
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'client@example.test' }));
+  });
+});
+
+/**
+ * SMTP is intentionally left unconfigured for the first Hostinger deployment, so a saved
+ * inquiry must never be reported as a failure, and must never be inserted twice, when mail
+ * cannot be sent. These cover both ways that happens: no SMTP configuration at all, and a
+ * configured server that rejects delivery.
+ */
+describe('inquiry persistence when email cannot be sent', () => {
+  const validForm = () => {
+    const body = new FormData();
+    Object.entries({
+      name: 'Test Client', email: 'client@example.test', phone: '+880 1700 000000',
+      contact_method: 'email', service: 'other', budget_range: 'under_5k',
+      description: 'Synthetic project description for a test.',
+    }).forEach(([name, value]) => body.set(name, value));
+    return body;
+  };
+
+  // Each case gets its own client IP so the shared in-memory rate-limit bucket, which is
+  // keyed per IP, cannot make one case fail because of the requests before it.
+  const post = (ip: string) => {
+    vi.stubEnv('TRUSTED_CLIENT_IP_HEADER', 'x-forwarded-for');
+    return POST(new Request(url, {
+      method: 'POST', body: validForm(), headers: { 'x-forwarded-for': ip },
+    }));
+  };
+
+  const expectSavedOnce = async (result: Response) => {
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ ok: true, ref: 'RB-2611-0001' });
+    // Exactly one insert: a mail failure must not trigger a retry or a duplicate row.
+    expect(transaction).toHaveBeenCalledOnce();
+  };
+
+  it('saves and returns the reference when SMTP is not configured in production', async () => {
+    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SMTP_HOST', '');
+    vi.stubEnv('NOTIFY_EMAIL', 'owner@example.test');
+    expect(smtpConfigured()).toBe(false);
+    // The real sendMail throws in production when SMTP is absent; reproduce that exactly.
+    vi.mocked(sendMail).mockRejectedValue(new Error('SMTP is not configured'));
+    vi.mocked(transaction).mockResolvedValue({ id: 1, ref: 'RB-2611-0001' });
+
+    await expectSavedOnce(await post('203.0.113.11'));
+    // Both mail paths were attempted and both failed, yet the submission still succeeded.
+    expect(sendMail).toHaveBeenCalledTimes(2);
+  });
+
+  it('saves and returns the reference when a configured SMTP server rejects delivery', async () => {
+    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SMTP_HOST', 'smtp.gmail.com');
+    vi.stubEnv('NOTIFY_EMAIL', 'owner@example.test');
+    expect(smtpConfigured()).toBe(true);
+    vi.mocked(sendMail).mockRejectedValue(new Error('535 Authentication failed'));
+    vi.mocked(transaction).mockResolvedValue({ id: 1, ref: 'RB-2611-0001' });
+
+    await expectSavedOnce(await post('203.0.113.12'));
+    expect(sendMail).toHaveBeenCalledTimes(2);
+  });
+
+  it('still saves when only the client confirmation fails', async () => {
+    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    vi.stubEnv('SMTP_HOST', 'smtp.gmail.com');
+    vi.stubEnv('NOTIFY_EMAIL', 'owner@example.test');
+    vi.mocked(transaction).mockResolvedValue({ id: 1, ref: 'RB-2611-0001' });
+    vi.mocked(sendMail).mockImplementation(async ({ to }) => {
+      if (to === 'client@example.test') throw new Error('550 mailbox unavailable');
+    });
+
+    await expectSavedOnce(await post('203.0.113.13'));
+    // The admin notification still went out, so the lead is not lost.
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'owner@example.test' }));
+  });
+
+  it('reports a real save failure as a failure, so mail tolerance does not mask data loss', async () => {
+    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    vi.mocked(transaction).mockRejectedValue(new Error('connection terminated'));
+
+    const result = await post('203.0.113.14');
+    expect(result.status).toBe(500);
+    expect(await result.json()).toMatchObject({ ok: false });
+    // No email may be sent for an inquiry that was never stored.
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+});
+
+describe('smtpConfigured', () => {
+  it('tracks only whether a host is set, never whether delivery works', () => {
+    vi.stubEnv('SMTP_HOST', '');
+    expect(smtpConfigured()).toBe(false);
+    vi.stubEnv('SMTP_HOST', 'smtp.gmail.com');
+    expect(smtpConfigured()).toBe(true);
   });
 });

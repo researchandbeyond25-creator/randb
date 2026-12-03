@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getCurrentAdmin, startSession } from '@/lib/auth';
@@ -83,9 +84,9 @@ export default async function LoginPage({
         </form>
 
         <p className="mt-6 text-center text-sm text-white/50">
-          <a href="/" className="hover:text-white">
+          <Link href="/" className="hover:text-white">
             ← Back to the website
-          </a>
+          </Link>
         </p>
       </div>
     </main>

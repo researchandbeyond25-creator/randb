@@ -37,6 +37,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children, lang }: { children: React.ReactNode; lang: Lang }) {
   return (
     <html lang={lang} className={`${hind.variable} ${sora.variable}`} suppressHydrationWarning>
+      {/* Next's rule targets metadata in <head>; this holds only the pre-paint theme
+          script, which must run before the first paint to avoid a flash of the wrong
+          theme. Page metadata still goes through the Metadata API. */}
+      {/* eslint-disable-next-line @next/next/no-head-element */}
       <head>
         {/* sets the dark/light theme before the first paint — see src/lib/boot-script.ts */}
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />

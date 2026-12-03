@@ -4,7 +4,7 @@ import { queryOne, transaction } from '@/lib/db';
 import { getSettings, localizeSettings } from '@/lib/data';
 import { makeRefCode } from '@/lib/format';
 import { DEFAULT_LANG, getDict, isLang, type Lang } from '@/lib/i18n';
-import { adminNotificationEmail, clientAutoReplyEmail, sendMail } from '@/lib/mail';
+import { adminNotificationEmail, clientAutoReplyEmail, sendMail, smtpConfigured } from '@/lib/mail';
 import { contactEmail } from '@/lib/public-contacts';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { withDefaults } from '@/lib/settings';
@@ -169,9 +169,14 @@ export async function POST(request: Request) {
     notifyTo ? sendMail({ to: notifyTo, ...adminMail, replyTo: data.email }) : Promise.resolve(),
     sendMail({ to: data.email, ...clientMail, replyTo: notifyTo || undefined }),
   ]);
-  results.forEach((r) => {
-    if (r.status === 'rejected') console.error('[inquiry] email failed');
-  });
+  // The inquiry is already saved at this point, so a mail problem is logged and never
+  // surfaced as a submission failure. Distinguish "SMTP was never configured" from "SMTP
+  // is configured but delivery failed" — they need different operator action.
+  if (results.some((r) => r.status === 'rejected')) {
+    console.error(smtpConfigured()
+      ? `[inquiry] ${refCode} saved; email delivery failed, no email sent`
+      : `[inquiry] ${refCode} saved; SMTP is not configured, no email sent`);
+  }
 
   return NextResponse.json({ ok: true, ref: refCode });
 }

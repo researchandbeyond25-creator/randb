@@ -98,10 +98,8 @@ try {
 
   // 7. Unauthorized access must be refused: an anonymous request to the same object, and
   //    a client with a wrong secret. A private bucket must reject both.
-  let anonStatus = 'no response';
   try {
     const res = await fetch(`${endpoint.replace(/\/+$/, '')}/${bucket}/${encodeURI(key)}`, { method: 'GET' });
-    anonStatus = String(res.status);
     record('7a. anonymous HTTP download refused', !res.ok, `HTTP ${res.status}`);
   } catch (err) {
     record('7a. anonymous HTTP download refused', true, `request failed: ${err.name}`);

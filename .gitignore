@@ -22,6 +22,9 @@ next-env.d.ts
 *.pfx
 credentials*.json
 
+# Internal operational reports: kept locally, never part of the production source
+RB_FINAL_*_REPORT.md
+
 # Private runtime data and backup artifacts
 storage/
 backups/

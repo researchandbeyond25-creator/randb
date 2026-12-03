@@ -11,7 +11,6 @@
 // are read from the environment and must never be exposed through NEXT_PUBLIC variables.
 
 import { createHash, randomBytes } from 'node:crypto';
-import type { Readable } from 'node:stream';
 
 export type StorageProvider = 'r2' | 'local';
 
