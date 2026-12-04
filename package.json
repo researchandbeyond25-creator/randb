@@ -5,7 +5,7 @@
   "description": "Research and Beyond — bilingual (Bangla/English) single-page funnel website with dark/light themes and an admin panel (Next.js + PostgreSQL)",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
