@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { clearEnv, restoreEnv, setEnv } from '../setup/env';
 import { sanitizeConnectionString, sslOptions } from '@/lib/db';
 import { createSessionToken, readSessionToken, SESSION_MAX_AGE } from '@/lib/session';
 import { extensionOf, resolveStoredPath, safeFileName } from '@/lib/uploads';
@@ -20,12 +21,11 @@ describe('security-sensitive helpers', () => {
 });
 
 describe('database TLS configuration', () => {
-  const original = { ...process.env };
-  afterEach(() => {
-    process.env.DATABASE_SSL = original.DATABASE_SSL;
-    process.env.DATABASE_CA_CERT = original.DATABASE_CA_CERT;
-    process.env.DATABASE_CA_CERT_FILE = original.DATABASE_CA_CERT_FILE;
-  });
+  // Restoring through the shared helper, because assigning an absent value back to
+  // process.env stores the string "undefined" — and because the vmThreads pool shares
+  // one process.env across test files, that clobbered another file's TLS variables
+  // while its test was still running.
+  afterEach(restoreEnv);
 
   it('strips connection-string TLS parameters that would weaken verification', () => {
     // pg merges parsed connection-string values over the explicit config, and
@@ -48,15 +48,15 @@ describe('database TLS configuration', () => {
   });
 
   it('always verifies the certificate when TLS is enabled', () => {
-    delete process.env.DATABASE_CA_CERT;
-    delete process.env.DATABASE_CA_CERT_FILE;
-    process.env.DATABASE_SSL = 'false';
+    clearEnv('DATABASE_CA_CERT');
+    clearEnv('DATABASE_CA_CERT_FILE');
+    setEnv('DATABASE_SSL', 'false');
     expect(sslOptions()).toBeUndefined();
 
-    process.env.DATABASE_SSL = 'true';
+    setEnv('DATABASE_SSL', 'true');
     expect(sslOptions()).toEqual({ rejectUnauthorized: true });
 
-    process.env.DATABASE_CA_CERT = '-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----';
+    setEnv('DATABASE_CA_CERT', '-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----');
     expect(sslOptions()).toEqual({
       rejectUnauthorized: true,
       ca: '-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----',

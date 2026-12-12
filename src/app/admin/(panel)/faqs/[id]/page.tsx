@@ -1,8 +1,10 @@
-import { requireAdmin } from '@/lib/auth';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { requireAdmin } from '@/lib/auth';
 import DeleteButton from '@/components/admin/DeleteButton';
-import { Card, Field, FormMessage, LangColumns, LangNote, PageTitle, SortActiveFields } from '@/components/admin/ui';
+import { BilingualField, Field, FormActions, FormGrid, FormSection, LangNote, Toggle } from '@/components/admin/kit/form';
+import { InlineMessage } from '@/components/admin/kit/feedback';
+import { PageHeader } from '@/components/admin/kit/surfaces';
 import { queryOne } from '@/lib/db';
 import type { Faq } from '@/lib/types';
 import { deleteFaq, saveFaq } from '../../../actions';
@@ -23,56 +25,87 @@ export default async function FaqEditPage({
 
   return (
     <>
-      <p className="mb-3 text-[0.93rem]">
-        <Link href="/admin/faqs" className="text-signal hover:underline">
+      <p className="mb-3 text-[0.86rem]">
+        <Link href="/admin/faqs" className="text-muted hover:underline">
           ← All questions
         </Link>
       </p>
-      <PageTitle title={isNew ? 'Add question' : 'Edit question'} />
-      <FormMessage error={error} />
+      <PageHeader title={isNew ? 'Add question' : 'Edit question'} />
+      {error ? (
+        <InlineMessage tone="danger" className="mb-5">
+          {error}
+        </InlineMessage>
+      ) : null}
 
-      <Card className="max-w-4xl p-6">
-        <form action={saveFaq} className="space-y-5">
-          {item && <input type="hidden" name="id" value={item.id} />}
+      <form action={saveFaq} className="max-w-4xl space-y-5">
+        {item ? <input type="hidden" name="id" value={item.id} /> : null}
 
+        <FormSection title="Question and answer" description="Shown in the FAQ section above the request form.">
           <LangNote />
-          <LangColumns
-            bn={
-              <>
-                <Field label="Question" name="question_bn">
-                  <input id="question_bn" name="question_bn" lang="bn" maxLength={300} defaultValue={item?.question_bn ?? ''} className="field-input" />
-                </Field>
-                <Field label="Answer" name="answer_bn">
-                  <textarea id="answer_bn" name="answer_bn" lang="bn" rows={7} maxLength={2000} defaultValue={item?.answer_bn ?? ''} className="field-input resize-y" />
-                </Field>
-              </>
-            }
-            en={
-              <>
-                <Field label="Question" name="question_en">
-                  <input id="question_en" name="question_en" lang="en" maxLength={300} defaultValue={item?.question_en ?? ''} className="field-input" />
-                </Field>
-                <Field label="Answer" name="answer_en">
-                  <textarea id="answer_en" name="answer_en" lang="en" rows={7} maxLength={2000} defaultValue={item?.answer_en ?? ''} className="field-input resize-y" />
-                </Field>
-              </>
-            }
+          <BilingualField
+            label="Question"
+            baseName="question"
+            render={(name, lang) => (
+              <input
+                id={name}
+                name={name}
+                lang={lang}
+                maxLength={300}
+                defaultValue={(lang === 'bn' ? item?.question_bn : item?.question_en) ?? ''}
+                className="ad-input"
+              />
+            )}
           />
+          <BilingualField
+            label="Answer"
+            baseName="answer"
+            render={(name, lang) => (
+              <textarea
+                id={name}
+                name={name}
+                lang={lang}
+                rows={7}
+                maxLength={2000}
+                defaultValue={(lang === 'bn' ? item?.answer_bn : item?.answer_en) ?? ''}
+                className="ad-input resize-y"
+              />
+            )}
+          />
+        </FormSection>
 
-          <SortActiveFields sortOrder={item?.sort_order ?? 0} isActive={item?.is_active ?? true} />
+        <FormSection title="Placement" description="Where this appears and whether the website shows it.">
+          <FormGrid>
+            <Field label="Sort order" name="sort_order" hint="Smaller numbers appear first.">
+              <input
+                id="sort_order"
+                name="sort_order"
+                type="number"
+                min={0}
+                max={9999}
+                defaultValue={item?.sort_order ?? 0}
+                className="ad-input"
+                aria-describedby="sort_order-hint"
+              />
+            </Field>
+            <div className="flex items-end pb-2">
+              <Toggle name="is_active" label="Show on the website" defaultChecked={item?.is_active ?? true} />
+            </div>
+          </FormGrid>
+        </FormSection>
 
-          <button type="submit" className="btn-primary">
-            {isNew ? 'Add question' : 'Save changes'}
-          </button>
-        </form>
-      </Card>
+        <FormActions submitLabel={isNew ? 'Add question' : 'Save changes'} cancelHref="/admin/faqs" />
+      </form>
 
-      {item && (
+      {item ? (
         <form action={deleteFaq} className="mt-6">
           <input type="hidden" name="id" value={item.id} />
-          <DeleteButton label="Delete question" confirmText="Delete this question?" />
+          <DeleteButton
+            label="Delete question"
+            title="Delete this question?"
+            confirmText="It will be removed from the website immediately. This cannot be undone."
+          />
         </form>
-      )}
+      ) : null}
     </>
   );
 }

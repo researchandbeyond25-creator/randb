@@ -7,6 +7,8 @@ import { query, queryOne } from '@/lib/db';
 import { hashPassword, verifyPassword } from '@/lib/password';
 import { SETTING_FIELDS } from '@/lib/settings';
 import { removeUploadFolder } from '@/lib/uploads';
+import { refreshServiceSnapshot } from '@/lib/cms/services-extra';
+import { revalidateRecord } from '@/lib/cms/revalidate';
 import {
   faqSchema,
   firstErrors,
@@ -65,14 +67,18 @@ export async function saveService(form: FormData) {
       [...values, id],
     );
   } else {
-    await query(
+    const created = await queryOne<{ id: number }>(
       `INSERT INTO services (title, summary_bn, summary_en, features_bn, features_en, starting_price, icon, sort_order, is_active)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
       values,
     );
+    if (created) await refreshServiceSnapshot(created.id);
   }
-  revalidatePath('/');
-  revalidatePath('/en');
+  // GP-04: `is_active` stays the single switch for a service's visibility. Refreshing
+  // the published snapshot here is what keeps the new detail route and the sitemap in
+  // step with it, rather than adding a second publish control for the same decision.
+  if (id) await refreshServiceSnapshot(id);
+  revalidateRecord('services', null);
   redirect('/admin/services?saved=1');
 }
 

@@ -1,14 +1,15 @@
 import { requireAdmin } from '@/lib/auth';
-import Link from 'next/link';
 import Flash from '@/components/admin/Flash';
-import { ActiveBadge, Card, EmptyState, PageTitle } from '@/components/admin/ui';
+import ServicesTable, { type ServiceRow } from '@/components/admin/tables/ServicesTable';
+import { LinkButton, PageHeader } from '@/components/admin/kit/surfaces';
 import { query } from '@/lib/db';
 import { formatPrice } from '@/lib/format';
 import type { Service } from '@/lib/types';
 
-function missingLanguage(s: Service): string {
-  const bn = Boolean(s.summary_bn.trim());
-  const en = Boolean(s.summary_en.trim());
+/** Which language versions of the description are filled in. */
+function languages(service: Service): string {
+  const bn = Boolean(service.summary_bn.trim());
+  const en = Boolean(service.summary_en.trim());
   if (bn && en) return 'Bangla + English';
   if (bn) return 'Bangla only';
   if (en) return 'English only';
@@ -24,45 +25,37 @@ export default async function ServicesPage({
   const flash = await searchParams;
   const services = await query<Service>('SELECT * FROM services ORDER BY sort_order, id');
 
+  const rows: ServiceRow[] = services.map((service) => ({
+    id: service.id,
+    title: service.title,
+    sort_order: service.sort_order,
+    is_active: service.is_active,
+    price_label:
+      service.starting_price !== null ? `From ${formatPrice(service.starting_price, 'en')}` : 'Per project',
+    languages: languages(service),
+    features: Math.max(service.features_bn.length, service.features_en.length),
+  }));
+
+  const visible = rows.filter((r) => r.is_active).length;
+
   return (
     <>
-      <PageTitle
+      <PageHeader
         title="Services"
         description="Service cards on the website and the choices in the request form."
-        action={
-          <Link href="/admin/services/new" className="btn-primary">
+        meta={
+          <span className="text-muted text-[0.86rem]">
+            {rows.length} service{rows.length === 1 ? '' : 's'} · {visible} shown on the website
+          </span>
+        }
+        actions={
+          <LinkButton href="/admin/services/new" variant="primary">
             Add service
-          </Link>
+          </LinkButton>
         }
       />
       <Flash {...flash} />
-
-      <Card className="overflow-hidden">
-        {services.length === 0 ? (
-          <EmptyState title="No services yet" hint="Add your first service to show it on the website." href="/admin/services/new" cta="Add service" />
-        ) : (
-          <ul className="divide-y divide-line">
-            {services.map((service) => (
-              <li key={service.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-                <div className="min-w-0">
-                  <p className="font-semibold text-navy-900">{service.title}</p>
-                  <p className="mt-0.5 text-[0.9rem] text-muted">
-                    Order {service.sort_order} · Price: {service.starting_price !== null ? `from ${formatPrice(service.starting_price, 'en')}` : 'per project'}
-                    {' · '}
-                    {missingLanguage(service)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-4">
-                  <ActiveBadge active={service.is_active} />
-                  <Link href={`/admin/services/${service.id}`} className="font-semibold text-signal hover:text-signal-600">
-                    Edit
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      <ServicesTable rows={rows} />
     </>
   );
 }

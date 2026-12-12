@@ -47,44 +47,64 @@ export default async function LoginPage({
   const { error } = await searchParams;
 
   return (
-    <main className="theme-light flex min-h-screen items-center justify-center bg-navy-950 px-4 py-12 text-ink">
+    <main
+      className="admin-root flex min-h-screen items-center justify-center px-4 py-12"
+      style={{ background: 'var(--rb-ad-shell)' }}
+    >
       <div className="w-full max-w-sm">
         <div className="flex justify-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo-full.png" alt="Research & Beyond" width={140} height={120} className="h-28 w-auto" />
+          <img src="/brand/logo-full.png" alt="Research & Beyond" width={140} height={120} className="h-24 w-auto" />
         </div>
 
-        <form action={login} className="mt-8 rounded-2xl bg-white p-7">
-          <h1 className="font-display text-[1.3rem] font-semibold text-navy-900">Admin login</h1>
-          <p className="mt-1 text-sm text-muted">Sign in to manage project requests and site content.</p>
+        <form action={login} className="ad-card mt-7 p-6">
+          <h1 className="font-display text-heading text-[1.25rem] font-semibold">Admin sign in</h1>
+          <p className="text-muted mt-1 text-[0.88rem]">
+            Manage project requests, website content and business records.
+          </p>
 
-          {error && (
-            <p role="alert" className="mt-5 rounded-lg bg-[#fdecef] px-4 py-3 text-sm text-[#c4183c]">
+          {error ? (
+            <div role="alert" data-tone="danger" className="ad-message mt-5">
               {MESSAGES[error] ?? 'Could not sign in.'}
-            </p>
-          )}
+            </div>
+          ) : null}
 
           <div className="mt-5">
-            <label htmlFor="email" className="field-label">
+            <label htmlFor="email" className="ad-label">
               Email
             </label>
-            <input id="email" name="email" type="email" required autoComplete="username" className="field-input" autoFocus />
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autoComplete="username"
+              className="ad-input"
+              autoFocus
+            />
           </div>
 
           <div className="mt-4">
-            <label htmlFor="password" className="field-label">
+            <label htmlFor="password" className="ad-label">
               Password
             </label>
-            <input id="password" name="password" type="password" required autoComplete="current-password" className="field-input" />
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              className="ad-input"
+            />
           </div>
 
-          <button type="submit" className="btn-primary mt-6 w-full">
+          <button type="submit" className="ad-btn ad-btn-primary mt-6 w-full">
             Sign in
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-white/50">
-          <Link href="/" className="hover:text-white">
+        <p className="mt-6 text-center text-[0.86rem]" style={{ color: 'var(--rb-ad-shell-text)' }}>
+          <Link href="/" className="hover:underline">
             ← Back to the website
           </Link>
         </p>

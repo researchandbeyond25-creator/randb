@@ -1,9 +1,18 @@
 import { requireAdmin } from '@/lib/auth';
-import Link from 'next/link';
 import Flash from '@/components/admin/Flash';
-import { ActiveBadge, Card, EmptyState, PageTitle } from '@/components/admin/ui';
+import TestimonialsTable, { type TestimonialRow } from '@/components/admin/tables/TestimonialsTable';
+import { LinkButton, PageHeader } from '@/components/admin/kit/surfaces';
 import { query } from '@/lib/db';
 import type { Testimonial } from '@/lib/types';
+
+function languages(t: Testimonial): string {
+  const bn = Boolean(t.content_bn.trim());
+  const en = Boolean(t.content_en.trim());
+  if (bn && en) return 'Bangla + English';
+  if (bn) return 'Bangla only';
+  if (en) return 'English only';
+  return 'No review text';
+}
 
 export default async function TestimonialsPage({
   searchParams,
@@ -14,48 +23,37 @@ export default async function TestimonialsPage({
   const flash = await searchParams;
   const testimonials = await query<Testimonial>('SELECT * FROM testimonials ORDER BY sort_order, id');
 
+  const rows: TestimonialRow[] = testimonials.map((t) => ({
+    id: t.id,
+    name: t.name,
+    role: t.role_bn || t.role_en,
+    excerpt: t.content_bn || t.content_en,
+    rating: t.rating,
+    sort_order: t.sort_order,
+    is_active: t.is_active,
+    languages: languages(t),
+  }));
+
+  const visible = rows.filter((r) => r.is_active).length;
+
   return (
     <>
-      <PageTitle
+      <PageHeader
         title="Testimonials"
         description="Client reviews shown on the website. Only add reviews real clients gave you."
-        action={
-          <Link href="/admin/testimonials/new" className="btn-primary">
+        meta={
+          <span className="text-muted text-[0.86rem]">
+            {rows.length} review{rows.length === 1 ? '' : 's'} · {visible} shown on the website
+          </span>
+        }
+        actions={
+          <LinkButton href="/admin/testimonials/new" variant="primary">
             Add testimonial
-          </Link>
+          </LinkButton>
         }
       />
       <Flash {...flash} />
-
-      <Card className="overflow-hidden">
-        {testimonials.length === 0 ? (
-          <EmptyState
-            title="No testimonials yet"
-            hint="The reviews section stays hidden on the website until you add one."
-            href="/admin/testimonials/new"
-            cta="Add testimonial"
-          />
-        ) : (
-          <ul className="divide-y divide-line">
-            {testimonials.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-navy-900">
-                    {t.name} <span className="font-normal text-muted">· {t.rating}/5</span>
-                  </p>
-                  <p className="mt-0.5 truncate text-[0.9rem] text-muted">{t.content_bn || t.content_en}</p>
-                </div>
-                <div className="flex items-center gap-4">
-                  <ActiveBadge active={t.is_active} />
-                  <Link href={`/admin/testimonials/${t.id}`} className="font-semibold text-signal hover:text-signal-600">
-                    Edit
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      <TestimonialsTable rows={rows} />
     </>
   );
 }

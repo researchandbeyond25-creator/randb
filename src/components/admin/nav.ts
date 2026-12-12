@@ -1,0 +1,182 @@
+/**
+ * GP-03/GP-04 — admin navigation architecture.
+ *
+ * The eight approved groups from the brief, with every destination carrying an honest
+ * status:
+ *
+ *   ready    the module exists and the link works.
+ *   preview  a development-only demonstration; it 404s in production, and the item is
+ *            hidden from the sidebar in a production build.
+ *   planned  specified but not built. Rendered as plain text with a "Planned" marker —
+ *            never a link, so it cannot become a broken link or an empty page.
+ *
+ * This is the single rule that keeps the brief's requirement structural: "Only
+ * implemented modules may have active navigation destinations."
+ */
+
+export type NavStatus = 'ready' | 'preview' | 'planned';
+
+export type NavItem = {
+  label: string;
+  href?: string;
+  status: NavStatus;
+  /** Matches the exact path only; otherwise the path and its descendants. */
+  exact?: boolean;
+  /** Which GP batch delivers this, shown on planned items. */
+  batch?: string;
+  /** Key for a live count badge, resolved by the shell. */
+  badge?: 'pendingInquiries';
+};
+
+export type NavGroup = {
+  id: string;
+  label: string;
+  icon: string;
+  items: NavItem[];
+};
+
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    id: 'workspace',
+    label: 'Workspace',
+    icon: 'grid',
+    items: [
+      { label: 'Overview', href: '/admin', status: 'ready', exact: true },
+      { label: 'Activity Center', status: 'planned', batch: 'GP-10' },
+    ],
+  },
+  {
+    id: 'website',
+    label: 'Website Management',
+    icon: 'layout',
+    items: [
+      { label: 'Page Builder', href: '/admin/pages/home', status: 'ready' },
+      { label: 'Hero', href: '/admin/pages/hero', status: 'ready' },
+      { label: 'Navigation', href: '/admin/pages/navigation', status: 'ready' },
+      { label: 'CTA Manager', href: '/admin/ctas', status: 'ready' },
+      { label: 'Closing call to action', href: '/admin/pages/final-cta', status: 'ready' },
+      { label: 'Footer', href: '/admin/pages/footer', status: 'ready' },
+    ],
+  },
+  {
+    id: 'business',
+    label: 'Business Management',
+    icon: 'briefcase',
+    items: [
+      { label: 'Services', href: '/admin/services', status: 'ready' },
+      { label: 'Products', href: '/admin/content/products', status: 'ready' },
+      { label: 'Projects', href: '/admin/content/projects', status: 'ready' },
+      { label: 'Case Studies', href: '/admin/content/case-studies', status: 'ready' },
+    ],
+  },
+  {
+    id: 'brand',
+    label: 'Brand and Expertise',
+    icon: 'star',
+    items: [
+      { label: 'Industries', href: '/admin/content/industries', status: 'ready' },
+      { label: 'Technologies', href: '/admin/content/technology', status: 'ready' },
+      { label: 'Why Research & Beyond', href: '/admin/content/why-us', status: 'ready' },
+      { label: 'Capabilities', href: '/admin/content/capabilities', status: 'ready' },
+      { label: 'Team', href: '/admin/content/team', status: 'ready' },
+      { label: 'Testimonials', href: '/admin/testimonials', status: 'ready' },
+    ],
+  },
+  {
+    id: 'content',
+    label: 'Content Management',
+    icon: 'file',
+    items: [
+      { label: 'Media Library', href: '/admin/media', status: 'ready' },
+      { label: 'Announcements', href: '/admin/content/announcements', status: 'ready' },
+      { label: 'Knowledge and Insights', status: 'planned', batch: 'GP-18' },
+      { label: 'FAQ', href: '/admin/faqs', status: 'ready' },
+    ],
+  },
+  {
+    id: 'customers',
+    label: 'Customer Management',
+    icon: 'users',
+    items: [
+      { label: 'Project requests', href: '/admin/inquiries', status: 'ready', badge: 'pendingInquiries' },
+      { label: 'Qualification', status: 'planned', batch: 'GP-10' },
+      { label: 'Follow-ups', status: 'planned', batch: 'GP-10' },
+    ],
+  },
+  {
+    id: 'marketing',
+    label: 'Marketing and Growth',
+    icon: 'chart',
+    items: [
+      { label: 'Campaigns', status: 'planned', batch: 'GP-12' },
+      { label: 'Attribution', status: 'planned', batch: 'GP-12' },
+      { label: 'Tracking Integrations', status: 'planned', batch: 'GP-13' },
+      { label: 'Analytics', status: 'planned', batch: 'GP-14' },
+      { label: 'SEO', status: 'planned', batch: 'GP-15' },
+    ],
+  },
+  {
+    id: 'administration',
+    label: 'Administration',
+    icon: 'shield',
+    items: [
+      { label: 'Business Settings', href: '/admin/settings', status: 'ready' },
+      { label: 'Users and Permissions', status: 'planned', batch: 'GP-17' },
+      { label: 'Security', status: 'planned', batch: 'GP-17' },
+      { label: 'Audit Logs', status: 'planned', batch: 'GP-17' },
+    ],
+  },
+];
+
+/** Development-only entries, filtered out of a production build by the shell. */
+export const DEV_ITEMS: NavItem[] = [
+  { label: 'Component Library', href: '/admin/dev/components', status: 'preview' },
+  // GP-04 replaced the read-only Section Manager with the working Page Builder at
+  // /admin/pages/home. The old screen stays reachable in development only, as the
+  // before-and-after record of that change; it is excluded from production builds by
+  // the segment layout and from the sidebar by `showDev`.
+  { label: 'Section Manager (superseded)', href: '/admin/dev/section-manager', status: 'preview' },
+];
+
+/**
+ * Human-readable trail for a path. Derived from the nav tree so a breadcrumb can never
+ * name a page that does not exist in the navigation.
+ */
+export function breadcrumbFor(pathname: string): { label: string; href?: string }[] {
+  if (pathname === '/admin') return [{ label: 'Overview' }];
+
+  for (const group of NAV_GROUPS) {
+    for (const item of group.items) {
+      if (!item.href || item.href === '/admin') continue;
+      if (pathname === item.href) {
+        return [{ label: group.label }, { label: item.label }];
+      }
+      if (pathname.startsWith(`${item.href}/`)) {
+        const tail = pathname.slice(item.href.length + 1);
+        const leaf = tail === 'new' ? 'New' : `#${tail}`;
+        return [{ label: group.label }, { label: item.label, href: item.href }, { label: leaf }];
+      }
+    }
+  }
+
+  for (const item of DEV_ITEMS) {
+    if (item.href && pathname.startsWith(item.href)) {
+      return [{ label: 'Development' }, { label: item.label }];
+    }
+  }
+
+  return [{ label: 'Admin' }];
+}
+
+/** Which group contains the active path, so the sidebar can open it on load. */
+export function activeGroupId(pathname: string): string | null {
+  for (const group of NAV_GROUPS) {
+    for (const item of group.items) {
+      if (!item.href) continue;
+      if (item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`)) {
+        return group.id;
+      }
+    }
+  }
+  return null;
+}

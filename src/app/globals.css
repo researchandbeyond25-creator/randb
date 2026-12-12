@@ -10,29 +10,92 @@
    --------------------------------------------------------------------------- */
 :root {
   --rb-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* --- Typography scale (GP-02). One scale for both themes and both languages.
+     clamp() lets a heading shrink on a 360 px screen without a breakpoint for each size. --- */
+  --rb-step-xs: 0.82rem;
+  --rb-step-sm: 0.92rem;
+  --rb-step-base: 1rem;
+  --rb-step-md: clamp(1.02rem, 0.99rem + 0.16vw, 1.1rem);
+  --rb-step-lg: clamp(1.1rem, 1.04rem + 0.3vw, 1.25rem);
+  --rb-step-xl: clamp(1.3rem, 1.18rem + 0.6vw, 1.6rem);
+  --rb-step-2xl: clamp(1.65rem, 1.4rem + 1.2vw, 2.3rem);
+  --rb-step-3xl: clamp(2rem, 1.5rem + 2.4vw, 3.15rem);
+
+  /* --- Section rhythm and container (GP-02) --- */
+  --rb-section-y: clamp(4.25rem, 3rem + 5vw, 7.5rem);
+  --rb-section-y-tight: clamp(3rem, 2.25rem + 3vw, 5rem);
+  --rb-container: 72rem;
+  --rb-radius-card: 1.15rem;
+  --rb-radius-lg: 1.65rem;
+
+  /* --- Focus indicator (GP-02): one token, used by every interactive element --- */
+  --rb-focus: #f58a14;
+  --rb-focus-width: 3px;
 }
 
 :root,
 .theme-light {
   color-scheme: light;
-  --rb-bg: #ffffff;
-  --rb-bg-alt: #f2f5fc;
+
+  /* Day Mode surface hierarchy (GP-02).
+     The canvas is a soft cool neutral, NOT pure white, so a white card reads as a raised
+     object instead of dissolving into the page. Four distinct levels:
+     bg (canvas) < bg-alt (band) < surface (card) < surface-raised (lifted card). */
+  --rb-bg: #f6f8fd;
+  --rb-bg-alt: #eaf0fa;
   --rb-surface: #ffffff;
-  --rb-surface-2: #eef2fb;
+  --rb-surface-2: #eef3fc;
+  --rb-surface-raised: #ffffff;
+  --rb-tint: rgb(28 95 232 / 0.045);
+
   --rb-text: #0d1636;
   --rb-muted: #56617f;
-  --rb-line: #dde3f0;
+  --rb-subtle: #6b76a0;
+  --rb-line: #dbe2f1;
+  --rb-line-strong: #c3cde4;
   --rb-heading: #0a1c55;
   --rb-accent: #1c5fe8;
   --rb-accent-strong: #154bbd;
+  --rb-accent-soft: rgb(28 95 232 / 0.1);
   --rb-danger: #c4183c;
   --rb-danger-soft: #fdecef;
-  --rb-header: rgb(255 255 255 / 0.86);
-  --rb-shadow: 0 22px 48px -26px rgb(10 28 85 / 0.38);
-  --rb-shadow-soft: 0 10px 30px -18px rgb(10 28 85 / 0.28);
+  --rb-header: rgb(246 248 253 / 0.88);
+
+  /* Layered navy-tinted shadows. Two stops read as real elevation; a single large blur
+     reads as a grey smudge, which is what made the old Day Mode look flat. */
+  --rb-shadow-xs: 0 1px 2px rgb(10 28 85 / 0.06), 0 1px 1px rgb(10 28 85 / 0.04);
+  --rb-shadow-soft: 0 2px 4px rgb(10 28 85 / 0.05), 0 10px 24px -14px rgb(10 28 85 / 0.22);
+  --rb-shadow: 0 4px 10px -4px rgb(10 28 85 / 0.1), 0 24px 48px -28px rgb(10 28 85 / 0.4);
+  --rb-shadow-lift: 0 8px 18px -8px rgb(10 28 85 / 0.16), 0 32px 60px -32px rgb(10 28 85 / 0.46);
+
   --rb-stroke-text: #b3bfdc;
   --rb-grad-a: #025afc;
   --rb-grad-b: #8425e0;
+
+  /* Decorative scientific pattern — visible in Day Mode, where the old page had none. */
+  --rb-pattern-ink: rgb(10 28 85 / 0.055);
+  --rb-pattern-dot: rgb(10 28 85 / 0.085);
+
+  /* --- Feature band (GP-02A) ---
+     The hero, process and consultation sections. These used to be navy in BOTH themes,
+     which is why Day Mode read as "the dark site with light cards wedged between dark
+     sections". In Day Mode they are now a luminous blue-white treatment with navy type;
+     in Night Mode they keep the brand's navy identity. Components address them only
+     through these tokens, so neither theme is special-cased in markup. */
+  --rb-band: linear-gradient(158deg, #eef4ff 0%, #e4ecfd 46%, #e9e7fc 100%);
+  --rb-band-text: #0a1c55;
+  --rb-band-muted: #4a5680;
+  --rb-band-line: rgb(10 28 85 / 0.14);
+  --rb-band-chip: rgb(255 255 255 / 0.72);
+  --rb-band-grid: rgb(10 28 85 / 0.07);
+  --rb-band-aurora: 0.3;
+  --rb-band-shadow: 0 30px 70px -40px rgb(10 28 85 / 0.45);
+  --rb-band-node: #eef4ff;
+  --rb-logo-band: #c2570a;
+  --rb-hero-a: #0b4fd8;
+  --rb-hero-b: #5b2fd4;
+  --rb-hero-c: #9412c9;
 }
 
 .dark {
@@ -41,20 +104,48 @@
   --rb-bg-alt: #081130;
   --rb-surface: #0d1942;
   --rb-surface-2: #13214f;
+  --rb-surface-raised: #152350;
+  --rb-tint: rgb(110 164 255 / 0.05);
+
   --rb-text: #e7ecfb;
   --rb-muted: #9da9cb;
+  --rb-subtle: #8792b5;
   --rb-line: #1f2d60;
+  --rb-line-strong: #2d3d78;
   --rb-heading: #ffffff;
   --rb-accent: #6ea4ff;
   --rb-accent-strong: #9cc0ff;
+  --rb-accent-soft: rgb(110 164 255 / 0.14);
   --rb-danger: #ff8fa3;
   --rb-danger-soft: rgb(255 61 110 / 0.14);
   --rb-header: rgb(5 11 36 / 0.82);
-  --rb-shadow: 0 22px 48px -26px rgb(0 0 0 / 0.7);
-  --rb-shadow-soft: 0 10px 30px -18px rgb(0 0 0 / 0.6);
+
+  --rb-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+  --rb-shadow-soft: 0 2px 4px rgb(0 0 0 / 0.35), 0 10px 26px -16px rgb(0 0 0 / 0.65);
+  --rb-shadow: 0 4px 10px -4px rgb(0 0 0 / 0.45), 0 24px 48px -28px rgb(0 0 0 / 0.75);
+  --rb-shadow-lift: 0 8px 18px -8px rgb(0 0 0 / 0.5), 0 32px 60px -32px rgb(0 0 0 / 0.8);
+
   --rb-stroke-text: #33437c;
   --rb-grad-a: #13d5fb;
   --rb-grad-b: #b07bff;
+
+  --rb-pattern-ink: rgb(255 255 255 / 0.05);
+  --rb-pattern-dot: rgb(255 255 255 / 0.07);
+
+  /* Feature band keeps the brand's navy identity in Night Mode. */
+  --rb-band: linear-gradient(155deg, #050c26 0%, #0a1a4f 62%, #1a1466 100%);
+  --rb-band-text: #ffffff;
+  --rb-band-muted: rgb(255 255 255 / 0.74);
+  --rb-band-line: rgb(255 255 255 / 0.16);
+  --rb-band-chip: rgb(255 255 255 / 0.08);
+  --rb-band-grid: rgb(255 255 255 / 0.055);
+  --rb-band-aurora: 0.55;
+  --rb-band-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.9);
+  --rb-band-node: #050c26;
+  --rb-logo-band: #ff9a2e;
+  --rb-hero-a: #13d5fb;
+  --rb-hero-b: #5aa2ff;
+  --rb-hero-c: #b889ff;
 }
 
 @theme inline {
@@ -79,14 +170,28 @@
   --color-paper: var(--rb-bg-alt);
   --color-surface: var(--rb-surface);
   --color-surface-2: var(--rb-surface-2);
+  --color-raised: var(--rb-surface-raised);
   --color-ink: var(--rb-text);
   --color-muted: var(--rb-muted);
+  --color-subtle: var(--rb-subtle);
   --color-line: var(--rb-line);
+  --color-line-strong: var(--rb-line-strong);
   --color-heading: var(--rb-heading);
   --color-signal: var(--rb-accent);
   --color-signal-600: var(--rb-accent-strong);
+  --color-signal-soft: var(--rb-accent-soft);
   --color-danger: var(--rb-danger);
   --color-danger-soft: var(--rb-danger-soft);
+
+  /* GP-02 semantic scales, so components stop hardcoding sizes and spacing */
+  --text-step-xs: var(--rb-step-xs);
+  --text-step-sm: var(--rb-step-sm);
+  --text-step-base: var(--rb-step-base);
+  --text-step-md: var(--rb-step-md);
+  --text-step-lg: var(--rb-step-lg);
+  --text-step-xl: var(--rb-step-xl);
+  --text-step-2xl: var(--rb-step-2xl);
+  --text-step-3xl: var(--rb-step-3xl);
 
   --font-sans: var(--font-hind), 'Hind Siliguri', 'Noto Sans Bengali', system-ui, sans-serif;
   --font-display: var(--font-sora), 'Sora', var(--font-hind), 'Hind Siliguri', 'Noto Sans Bengali', sans-serif;
@@ -114,8 +219,9 @@
     text-wrap: balance;
   }
   :focus-visible {
-    outline: 3px solid #f58a14;
+    outline: var(--rb-focus-width) solid var(--rb-focus);
     outline-offset: 2px;
+    border-radius: 4px;
   }
   ::selection {
     background: rgb(245 138 20 / 0.3);
@@ -133,6 +239,105 @@
 }
 
 /* ---------------------------------------------------------------------------
+   2b. Layout, surfaces and decorative patterns (GP-02)
+
+   These replace per-component magic numbers. A section now declares its rhythm with
+   `section-y` and its place in the surface hierarchy with one of the band utilities,
+   so Day Mode reads as a sequence of distinct planes rather than one white sheet.
+   --------------------------------------------------------------------------- */
+@utility shell {
+  @apply mx-auto w-full px-4 sm:px-6;
+  max-width: var(--rb-container);
+}
+@utility section-y {
+  padding-block: var(--rb-section-y);
+}
+@utility section-y-tight {
+  padding-block: var(--rb-section-y-tight);
+}
+/* GP-04: the Page Builder's spacing and width choices. Three steps each, derived from
+   the same tokens as the defaults, so a section the owner widens or loosens still sits
+   on the approved rhythm instead of an arbitrary number. */
+@utility section-y-loose {
+  padding-block: calc(var(--rb-section-y) * 1.5);
+}
+@utility shell-narrow {
+  @apply mx-auto w-full px-4 sm:px-6;
+  max-width: calc(var(--rb-container) * 0.78);
+}
+@utility shell-wide {
+  @apply mx-auto w-full px-4 sm:px-6;
+  max-width: calc(var(--rb-container) * 1.12);
+}
+
+/* Surface hierarchy. `band-*` sets a section's plane; `card` sets an object on it. */
+@utility band-canvas {
+  background-color: var(--rb-bg);
+}
+@utility band-paper {
+  background-color: var(--rb-bg-alt);
+}
+@utility card {
+  background-color: var(--rb-surface);
+  border: 1px solid var(--rb-line);
+  border-radius: var(--rb-radius-card);
+  box-shadow: var(--rb-shadow-soft);
+}
+
+/* A hairline that separates two adjacent light bands without a hard grey rule. */
+.band-edge-top {
+  border-top: 1px solid var(--rb-line);
+}
+.band-edge-bottom {
+  border-bottom: 1px solid var(--rb-line);
+}
+
+/* --- Scientific / data-inspired decoration. Day Mode previously had none. ---
+   Each pattern is a pure CSS gradient: no image request, no dependency, and it
+   re-tints automatically because it reads --rb-pattern-*. */
+.pattern-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--rb-pattern-ink) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--rb-pattern-ink) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 75% 60% at 50% 0%, #000 10%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 60% at 50% 0%, #000 10%, transparent 75%);
+}
+.pattern-dots {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(var(--rb-pattern-dot) 1.2px, transparent 1.2px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 60% 55% at 85% 25%, #000 5%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse 60% 55% at 85% 25%, #000 5%, transparent 72%);
+}
+/* Contour-style sweep, echoing a distribution curve. Used behind editorial sections. */
+.pattern-wash {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 45% 55% at 12% 20%, var(--rb-tint), transparent 70%),
+    radial-gradient(ellipse 40% 50% at 88% 75%, var(--rb-tint), transparent 70%);
+}
+/* Any section that hosts a pattern layer must stack its own content above it. */
+.has-pattern {
+  position: relative;
+  isolation: isolate;
+}
+.has-pattern > *:not(.pattern-grid):not(.pattern-dots):not(.pattern-wash) {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------------------------------------------------------------------------
    3. Buttons and form fields
    --------------------------------------------------------------------------- */
 @utility btn {
@@ -146,17 +351,55 @@
 @utility btn-ghost-light {
   @apply btn border border-white/30 text-white hover:border-white hover:bg-white/8;
 }
+/* Secondary action sitting on a feature band, in either theme. */
+@utility btn-ghost-band {
+  @apply btn border;
+  color: var(--rb-band-text);
+  border-color: var(--rb-band-line);
+  background-color: var(--rb-band-chip);
+}
+.btn-ghost-band:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--rb-band-text);
+}
 @utility btn-outline {
-  @apply btn border border-line text-heading hover:border-signal hover:text-signal;
+  @apply btn border border-line bg-surface text-heading hover:border-signal hover:text-signal;
+  box-shadow: var(--rb-shadow-xs);
+}
+/* Secondary CTA with real presence. btn-outline alone reads as a disabled control
+   against a Day Mode card, so a filled low-contrast variant carries the second action. */
+@utility btn-secondary {
+  @apply btn border text-heading;
+  background-color: var(--rb-surface-2);
+  border-color: var(--rb-line-strong);
+}
+.btn-secondary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--rb-accent);
+  color: var(--rb-accent);
+  box-shadow: var(--rb-shadow-soft);
 }
 @utility field-label {
-  @apply mb-1.5 block text-sm font-semibold text-ink;
+  @apply mb-2 block text-sm font-semibold text-ink;
 }
+/* min-h-11 = 44px, the minimum comfortable touch target on a phone. */
 @utility field-input {
-  @apply w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-[0.95rem] text-ink outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-muted/70 focus:border-signal focus:ring-4 focus:ring-signal/15;
+  @apply min-h-11 w-full rounded-lg border bg-surface px-3.5 py-2.5 text-step-sm text-ink outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-muted/70 focus:border-signal focus:ring-4 focus:ring-signal/15;
+  border-color: var(--rb-line-strong);
 }
 @utility field-error {
-  @apply mt-1 text-sm text-danger;
+  @apply mt-1.5 flex items-center gap-1.5 text-sm font-medium text-danger;
+}
+/* Fieldset legend: the form is now grouped into "contact" and "project", so each group
+   needs a heading that reads as a divider rather than as another field label. */
+@utility field-group-legend {
+  @apply mb-4 flex w-full items-center gap-3 font-display text-step-xs font-semibold uppercase tracking-[0.14em] text-muted;
+}
+.field-group-legend::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--rb-line);
 }
 /* gradient text in the logo's blue → violet (cyan → violet on dark) */
 @utility text-brand-gradient {
@@ -165,8 +408,10 @@
   background-clip: text;
   color: transparent;
 }
+/* Hero display gradient. Cyan→violet is right on navy but washes out on a light band,
+   so the stops are tokenised and the Day Mode set is deeper and more saturated. */
 @utility text-hero-gradient {
-  background-image: linear-gradient(100deg, #13d5fb 0%, #5aa2ff 48%, #b889ff 100%);
+  background-image: linear-gradient(100deg, var(--rb-hero-a) 0%, var(--rb-hero-b) 48%, var(--rb-hero-c) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -227,21 +472,36 @@
   background: #f5b113;
 }
 
-/* --- backgrounds for the sections that stay dark --- */
+/* --- Feature band (GP-02A): navy in Night Mode, luminous blue-white in Day Mode --- */
 .dark-band {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  color: #fff;
-  background: linear-gradient(155deg, #050c26 0%, #0a1a4f 62%, #1a1466 100%);
+  color: var(--rb-band-text);
+  background: var(--rb-band);
+}
+/* Text and edges inside a band. Components use these instead of literal white, so the
+   band can change theme without any markup branching on light vs dark. */
+.band-text {
+  color: var(--rb-band-text);
+}
+.band-muted {
+  color: var(--rb-band-muted);
+}
+.band-line {
+  border-color: var(--rb-band-line);
+}
+.band-chip {
+  background-color: var(--rb-band-chip);
+  border: 1px solid var(--rb-band-line);
 }
 .grid-lines {
   position: absolute;
   inset: 0;
   z-index: -1;
   background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 0.055) 1px, transparent 1px);
+    linear-gradient(to right, var(--rb-band-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--rb-band-grid) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse 80% 70% at 60% 30%, #000 20%, transparent 78%);
   -webkit-mask-image: radial-gradient(ellipse 80% 70% at 60% 30%, #000 20%, transparent 78%);
@@ -251,7 +511,7 @@
   z-index: -1;
   border-radius: 9999px;
   filter: blur(90px);
-  opacity: 0.55;
+  opacity: var(--rb-band-aurora);
   will-change: transform;
   animation: rb-drift 18s ease-in-out infinite alternate;
 }
@@ -288,6 +548,20 @@
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.45s var(--rb-ease);
+}
+/* A service card carries its own accent (set inline as --svc-from / --svc-to), so the
+   top edge and the pointer light match that service rather than one shared blue. */
+.svc-card::after {
+  left: 0;
+  right: 0;
+  background: linear-gradient(90deg, var(--svc-from, #13d5fb), var(--svc-to, #8425e0));
+}
+.svc-card::before {
+  background: radial-gradient(
+    460px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in srgb, var(--svc-to, #025afc) 16%, transparent),
+    transparent 62%
+  );
 }
 .spotlight:hover,
 .spotlight:focus-within {
@@ -330,7 +604,8 @@
 }
 .lift:hover {
   transform: translateY(-6px);
-  box-shadow: var(--rb-shadow);
+  box-shadow: var(--rb-shadow-lift);
+  border-color: var(--rb-line-strong);
 }
 
 /* outlined text in the moving strip */
@@ -594,4 +869,419 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* ===========================================================================
+   GP-03 — Admin design system
+   ---------------------------------------------------------------------------
+   The admin is an enterprise tool, not a marketing page. It reuses the semantic
+   colour tokens (bg / surface / line / ink / muted / heading / signal) so the
+   brand stays consistent and both themes work, but it does NOT inherit the
+   landing page's decorative layer: no aurora, no grid-lines, no pattern washes,
+   no feature-band gradients. Density is tighter and elevation is flatter.
+
+   Only the handful of values below are admin-specific. Everything else comes
+   from the shared token layer, which is why dark mode needed no new palette.
+   =========================================================================== */
+
+:root,
+.theme-light {
+  --rb-ad-shell: #0b1430;          /* sidebar + top bar: constant across themes  */
+  --rb-ad-shell-2: #121d41;        /* hovered sidebar row                        */
+  --rb-ad-shell-line: rgb(255 255 255 / 0.1);
+  --rb-ad-shell-text: rgb(255 255 255 / 0.72);
+  --rb-ad-shell-strong: #ffffff;
+  --rb-ad-canvas: #f4f6fc;         /* working area behind cards                  */
+  --rb-ad-card: #ffffff;
+  --rb-ad-line: #dfe5f2;
+  --rb-ad-head: #f7f9fe;           /* table header                               */
+  --rb-ad-hover: #f4f7ff;          /* table row hover                            */
+  --rb-ad-shadow: 0 1px 2px rgb(11 20 48 / 0.06), 0 1px 1px rgb(11 20 48 / 0.04);
+  --rb-ad-shadow-pop: 0 12px 32px -12px rgb(11 20 48 / 0.28);
+}
+
+.dark {
+  --rb-ad-shell: #070e24;
+  --rb-ad-shell-2: #101b3f;
+  --rb-ad-shell-line: rgb(255 255 255 / 0.09);
+  --rb-ad-shell-text: rgb(255 255 255 / 0.66);
+  --rb-ad-shell-strong: #ffffff;
+  --rb-ad-canvas: #050b1e;
+  --rb-ad-card: #0c1738;
+  --rb-ad-line: #1d2a53;
+  --rb-ad-head: #101c40;
+  --rb-ad-hover: #121f47;
+  --rb-ad-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --rb-ad-shadow-pop: 0 14px 36px -14px rgb(0 0 0 / 0.65);
+}
+
+@theme inline {
+  --color-ad-shell: var(--rb-ad-shell);
+  --color-ad-shell-2: var(--rb-ad-shell-2);
+  --color-ad-canvas: var(--rb-ad-canvas);
+  --color-ad-card: var(--rb-ad-card);
+  --color-ad-line: var(--rb-ad-line);
+  --color-ad-head: var(--rb-ad-head);
+  --color-ad-hover: var(--rb-ad-hover);
+}
+
+/* --- surfaces ------------------------------------------------------------ */
+
+@utility ad-card {
+  background-color: var(--rb-ad-card);
+  border: 1px solid var(--rb-ad-line);
+  border-radius: 0.75rem;
+  box-shadow: var(--rb-ad-shadow);
+}
+
+@utility ad-pop {
+  background-color: var(--rb-ad-card);
+  border: 1px solid var(--rb-ad-line);
+  border-radius: 0.75rem;
+  box-shadow: var(--rb-ad-shadow-pop);
+}
+
+/* --- form controls -------------------------------------------------------
+   Tighter than the public form: the admin fills in dozens of fields per screen,
+   so vertical rhythm matters more than generosity. */
+
+@utility ad-input {
+  width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid var(--rb-ad-line);
+  background-color: var(--rb-ad-card);
+  padding: 0.5rem 0.7rem;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--rb-ink);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.ad-input::placeholder {
+  color: var(--rb-subtle);
+}
+.ad-input:focus {
+  outline: none;
+  border-color: var(--rb-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rb-accent) 22%, transparent);
+}
+.ad-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ad-input[aria-invalid='true'] {
+  border-color: var(--rb-danger-text, #c4183c);
+}
+
+@utility ad-label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--rb-heading);
+}
+
+/* --- buttons -------------------------------------------------------------
+   Admin buttons are rectangular and compact. The public site's pill buttons
+   read as marketing CTAs and are wrong for a dense tool. */
+
+@utility ad-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.25rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  font-size: 0.89rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.ad-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@utility ad-btn-primary {
+  background-color: var(--rb-accent);
+  color: #ffffff;
+  border-color: var(--rb-accent);
+}
+.ad-btn-primary:hover:not(:disabled) {
+  background-color: var(--rb-accent-strong);
+  border-color: var(--rb-accent-strong);
+}
+/* In dark mode the accent is a light blue, so white-on-accent fails AA.
+   Surface inverts with the theme and keeps the label readable in both. */
+.dark .ad-btn-primary {
+  color: var(--rb-surface);
+}
+
+@utility ad-btn-ghost {
+  background-color: transparent;
+  color: var(--rb-ink);
+  border-color: var(--rb-ad-line);
+}
+.ad-btn-ghost:hover:not(:disabled) {
+  background-color: var(--rb-ad-hover);
+  border-color: var(--rb-accent);
+}
+
+/* GP-04: the compact variant, for the row controls inside a media list where a
+   full-height button would dominate the thumbnail it belongs to. Still 1.75rem tall
+   with its padding, which keeps it above the 24px minimum target size. */
+@utility ad-btn-sm {
+  min-height: 1.85rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.82rem;
+  gap: 0.3rem;
+}
+
+@utility ad-btn-danger {
+  background-color: transparent;
+  color: #c4183c;
+  border-color: color-mix(in srgb, #c4183c 35%, transparent);
+}
+.ad-btn-danger:hover:not(:disabled) {
+  background-color: color-mix(in srgb, #c4183c 10%, transparent);
+  border-color: #c4183c;
+}
+.dark .ad-btn-danger {
+  color: #ff8098;
+  border-color: color-mix(in srgb, #ff8098 35%, transparent);
+}
+
+/* --- tables -------------------------------------------------------------- */
+
+@utility ad-th {
+  padding: 0.6rem 0.9rem;
+  text-align: left;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rb-muted);
+  background-color: var(--rb-ad-head);
+  white-space: nowrap;
+}
+
+@utility ad-td {
+  padding: 0.65rem 0.9rem;
+  font-size: 0.89rem;
+  vertical-align: middle;
+}
+
+/* --- focus ---------------------------------------------------------------
+   One visible ring for every interactive element in the admin. */
+
+.admin-root :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--rb-accent);
+  outline-offset: 2px;
+  border-radius: 0.35rem;
+}
+
+/* --- motion --------------------------------------------------------------
+   The sidebar and drawer animate; honour the OS setting. */
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-root *,
+  .admin-root *::before,
+  .admin-root *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* --- status chips --------------------------------------------------------
+   One chip, six tones. Each pair below was measured against its own background:
+   the lowest is 5.96:1 (info, light) and the highest 8.88:1, so all twelve clear
+   AA for normal text in both themes with room to spare. */
+
+@utility ad-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.ad-pill[data-tone='neutral'] { background-color: #eef1f8; color: #424d68; }
+.ad-pill[data-tone='info']    { background-color: #e7effd; color: #1b4ed0; }
+.ad-pill[data-tone='success'] { background-color: #e4f5ea; color: #13693a; }
+.ad-pill[data-tone='warning'] { background-color: #fff2de; color: #804900; }
+.ad-pill[data-tone='danger']  { background-color: #fdeaee; color: #b01333; }
+.ad-pill[data-tone='accent']  { background-color: #e9ecff; color: #3733c4; }
+
+.dark .ad-pill[data-tone='neutral'] { background-color: #1a2547; color: #b8c3e0; }
+.dark .ad-pill[data-tone='info']    { background-color: #15255a; color: #9dbcff; }
+.dark .ad-pill[data-tone='success'] { background-color: #0f2f1f; color: #7fd8a4; }
+.dark .ad-pill[data-tone='warning'] { background-color: #33230a; color: #f3bd6b; }
+.dark .ad-pill[data-tone='danger']  { background-color: #39131f; color: #ff9db1; }
+.dark .ad-pill[data-tone='accent']  { background-color: #1c1f52; color: #aeb2ff; }
+
+/* --- inline messages ----------------------------------------------------- */
+
+@utility ad-message {
+  display: block;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.ad-message[data-tone='info']    { background-color: #eef3ff; border-color: #c9dafb; color: #1b3f8f; }
+.ad-message[data-tone='success'] { background-color: #e9f7ee; border-color: #bde3cb; color: #115933; }
+.ad-message[data-tone='warning'] { background-color: #fff6e8; border-color: #f0d6a8; color: #7a4600; }
+.ad-message[data-tone='danger']  { background-color: #fdeef1; border-color: #f3c3ce; color: #a91230; }
+
+.dark .ad-message[data-tone='info']    { background-color: #101d44; border-color: #26376e; color: #b9cdff; }
+.dark .ad-message[data-tone='success'] { background-color: #0e2a1c; border-color: #1f5138; color: #97e0b4; }
+.dark .ad-message[data-tone='warning'] { background-color: #2e2008; border-color: #5c4414; color: #f4c47c; }
+.dark .ad-message[data-tone='danger']  { background-color: #331220; border-color: #68263a; color: #ffafc0; }
+
+/* --- table rows ---------------------------------------------------------- */
+
+.ad-row {
+  border-top: 1px solid var(--rb-ad-line);
+}
+.ad-row:hover {
+  background-color: var(--rb-ad-hover);
+}
+
+/* --- filter chips -------------------------------------------------------- */
+
+@utility ad-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--rb-ad-line);
+  padding: 0.25rem 0.7rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--rb-ink);
+  white-space: nowrap;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.ad-chip:hover {
+  border-color: var(--rb-accent);
+}
+.ad-chip[data-on='true'] {
+  background-color: var(--rb-accent);
+  border-color: var(--rb-accent);
+  color: #ffffff;
+}
+/* The dark accent is light, so the label inverts with the theme — the same fix
+   the primary button needed. */
+.dark .ad-chip[data-on='true'] {
+  color: var(--rb-surface);
+}
+
+.ad-chip-count {
+  display: inline-block;
+  min-width: 1.25rem;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+  padding: 0 0.3rem;
+  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+/* --- menus and metric links ---------------------------------------------- */
+
+@utility ad-menuitem {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.55rem;
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  text-align: left;
+  font-size: 0.88rem;
+  color: var(--rb-ink);
+  cursor: pointer;
+}
+.ad-menuitem:hover {
+  background-color: var(--rb-ad-hover);
+}
+.ad-menuitem[data-destructive='true'] {
+  color: #c4183c;
+}
+.dark .ad-menuitem[data-destructive='true'] {
+  color: #ff8098;
+}
+
+.ad-metric-link {
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.ad-metric-link:hover {
+  border-color: var(--rb-accent);
+  box-shadow: var(--rb-ad-shadow-pop);
+}
+
+/* --- in-page tabs -------------------------------------------------------- */
+
+@utility ad-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  border-bottom: 2px solid transparent;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--rb-muted);
+  white-space: nowrap;
+  transition: color 0.15s, border-color 0.15s;
+}
+.ad-tab:hover {
+  color: var(--rb-ink);
+}
+.ad-tab[data-on='true'] {
+  border-bottom-color: var(--rb-accent);
+  color: var(--rb-heading);
+}
+
+@utility ad-code {
+  display: inline-block;
+  border-radius: 0.3rem;
+  background-color: var(--rb-ad-head);
+  border: 1px solid var(--rb-ad-line);
+  padding: 0.05rem 0.35rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+}
+
+/* --- admin secondary text ------------------------------------------------
+   The shared --rb-subtle (#6b76a0) is tuned for the public site's surfaces. On
+   the admin's lighter canvas it measures 4.11:1 and on a white card 4.45:1,
+   both short of AA for normal text. The admin therefore darkens it, scoped to
+   .admin-root so the public site's own measured values are untouched.
+
+   Measured: 5.36:1 on #ffffff (card), 4.96:1 on #f4f6fc (canvas),
+             5.09:1 on #f7f9fe (table header).
+   Dark mode already clears AA at 5.39:1 on its darkest surface, so it keeps
+   the shared value. */
+
+.admin-root {
+  --rb-subtle: #5f6991;
+  --rb-danger-text: #c4183c; /* 5.49:1 on the lightest admin surface */
+}
+
+/* Dark mode keeps the shared subtle value, which already clears AA there, and
+   needs a lighter red: #c4183c on the dark card measures 2.96:1.
+   Measured: #8792b5 at 5.39:1 and #ff8098 at 6.97:1 on the darkest surface. */
+.dark .admin-root {
+  --rb-subtle: #8792b5;
+  --rb-danger-text: #ff8098;
 }

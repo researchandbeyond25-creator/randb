@@ -1,8 +1,33 @@
 import { describe, expect, it, vi } from 'vitest';
+import { restoreEnv, setEnv } from '../setup/env';
 import { policyMetadata, policyPath, policySections } from '@/components/site/PolicyPage';
 import { sendMail } from '@/lib/mail';
 
 const SITE = 'https://researchandbeyondbd.com';
+
+type SlugRow = { slug: string; updated: string | null };
+
+// The sitemap asks the CMS which records are published. The resolvers are stubbed here so
+// the assertions describe the sitemap's own behaviour rather than whatever happens to be
+// in a developer's database, and so this unit test needs no database at all.
+const cms = vi.hoisted(() => ({
+  products: [] as SlugRow[],
+  projects: [] as SlugRow[],
+  caseStudies: [] as SlugRow[],
+  services: [] as SlugRow[],
+}));
+
+vi.mock('@/lib/cms/resolve', () => ({
+  publishedSlugs: async (table: 'products' | 'projects' | 'case_studies') =>
+    table === 'products' ? cms.products : table === 'projects' ? cms.projects : cms.caseStudies,
+  publishedServiceSlugs: async () => cms.services,
+}));
+
+/** A fresh sitemap, because the module is cached once imported. */
+async function loadSitemap() {
+  vi.resetModules();
+  return (await import('@/app/sitemap')).default();
+}
 const body = (lang: 'bn' | 'en', policy: 'privacy' | 'terms') =>
   policySections(lang, policy).map(([, text]) => text).join('\n');
 
@@ -21,13 +46,13 @@ describe('finalized policy pages', () => {
   });
 
   it('points canonicals and language alternates at the real policy paths', () => {
-    vi.stubEnv('SITE_URL', SITE);
+    setEnv('SITE_URL', SITE);
     expect(policyPath('bn', 'privacy')).toBe('/privacy');
     expect(policyPath('en', 'terms')).toBe('/en/terms');
     const meta = policyMetadata('en', 'privacy');
     expect(meta.alternates?.canonical).toBe('/en/privacy');
     expect(meta.alternates?.languages).toMatchObject({ bn: '/privacy', en: '/en/privacy' });
-    vi.unstubAllEnvs();
+    restoreEnv();
   });
 
   it('states the approved retention rules and that enforcement is manual', () => {
@@ -80,8 +105,8 @@ describe('finalized policy pages', () => {
 
 describe('policy pages in the sitemap', () => {
   it('lists every policy page with its language alternates', async () => {
-    vi.stubEnv('SITE_URL', SITE);
-    const sitemap = (await import('@/app/sitemap')).default();
+    setEnv('SITE_URL', SITE);
+    const sitemap = await loadSitemap();
     const urls = sitemap.map((entry) => entry.url);
     for (const path of ['/privacy', '/en/privacy', '/terms', '/en/terms']) {
       expect(urls).toContain(SITE + path);
@@ -92,16 +117,65 @@ describe('policy pages in the sitemap', () => {
     expect(privacy?.alternates?.languages).toMatchObject({
       bn: SITE + '/privacy', en: SITE + '/en/privacy',
     });
-    vi.unstubAllEnvs();
+    restoreEnv();
+  });
+});
+
+describe('CMS records in the sitemap', () => {
+  it('omits a collection entirely while it has no published records', async () => {
+    setEnv('SITE_URL', SITE);
+    cms.products = [];
+    cms.projects = [];
+    cms.caseStudies = [];
+    cms.services = [];
+    const urls = (await loadSitemap()).map((entry) => entry.url);
+    // An empty collection page would be a promise of content that does not exist.
+    for (const path of ['/products', '/projects', '/case-studies', '/services']) {
+      expect(urls).not.toContain(SITE + path);
+      expect(urls).not.toContain(SITE + '/en' + path);
+    }
+    restoreEnv();
+  });
+
+  it('lists published records in both languages and nothing else', async () => {
+    setEnv('SITE_URL', SITE);
+    cms.products = [{ slug: 'atlas', updated: '2026-01-02T00:00:00.000Z' }];
+    cms.projects = [{ slug: 'panel-rebuild', updated: null }];
+    cms.caseStudies = [{ slug: 'survey-redesign', updated: null }];
+    cms.services = [{ slug: 'market-research', updated: null }];
+    const sitemap = await loadSitemap();
+    const urls = sitemap.map((entry) => entry.url);
+    for (const path of [
+      '/products', '/products/atlas',
+      '/projects', '/projects/panel-rebuild',
+      '/case-studies', '/case-studies/survey-redesign',
+      '/services', '/services/market-research',
+    ]) {
+      expect(urls).toContain(SITE + path);
+      expect(urls).toContain(SITE + '/en' + path);
+    }
+    // A record the resolvers did not return — a draft, an archived record, or one the owner
+    // marked as hidden from search engines — has no entry at all.
+    expect(urls.some((url) => url.includes('/products/unpublished'))).toBe(false);
+
+    const product = sitemap.find((entry) => entry.url === SITE + '/products/atlas');
+    expect(product?.alternates?.languages).toMatchObject({
+      bn: SITE + '/products/atlas', en: SITE + '/en/products/atlas',
+    });
+    expect(product?.lastModified).toBe('2026-01-02T00:00:00.000Z');
+    // No invented timestamp where the record has none.
+    const project = sitemap.find((entry) => entry.url === SITE + '/projects/panel-rebuild');
+    expect(project?.lastModified).toBeUndefined();
+    restoreEnv();
   });
 });
 
 describe('production email configuration', () => {
   it('refuses to silently drop mail in production when SMTP is unconfigured', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('SMTP_HOST', '');
+    setEnv('NODE_ENV', 'production');
+    setEnv('SMTP_HOST', '');
     await expect(sendMail({ to: 'owner@example.test', subject: 's', html: 'h', text: 't' }))
       .rejects.toThrow(/SMTP is not configured/);
-    vi.unstubAllEnvs();
+    restoreEnv();
   });
 });

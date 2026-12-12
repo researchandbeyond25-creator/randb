@@ -28,7 +28,9 @@
     "db:migrate": "node --env-file=.env scripts/migrate.mjs",
     "db:seed": "node --env-file=.env scripts/seed.mjs",
     "admin:create": "node --env-file=.env scripts/create-admin.mjs",
-    "setup": "npm run db:migrate && npm run db:seed && npm run admin:create"
+    "setup": "npm run db:migrate && npm run db:seed && npm run admin:create",
+    "db:backup": "node --env-file=.env scripts/db-backup.mjs",
+    "db:verify-restore": "node scripts/db-verify-restore.mjs"
   },
   "engines": {
     "node": ">=20.9.0"
@@ -40,6 +42,7 @@
     "pg": "^8.13.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "sharp": "0.35.5",
     "zod": "^3.25.0"
   },
   "devDependencies": {

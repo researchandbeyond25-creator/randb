@@ -1,0 +1,28 @@
+import type { Metadata } from 'next';
+import PageShell, { cmsMetadata } from '@/components/site/public/PageShell';
+import { ProjectsCollection } from '@/components/site/public/Collections';
+import { getPublishedProjects } from '@/lib/cms/resolve';
+import { getDict } from '@/lib/i18n';
+
+export const dynamic = 'force-dynamic';
+
+const LANG = 'bn' as const;
+
+export function generateMetadata(): Metadata {
+  const t = getDict(LANG);
+  return cmsMetadata({
+    lang: LANG,
+    path: '/projects',
+    fallbackTitle: t.business.projects.title,
+    fallbackDescription: t.business.projects.lead,
+  });
+}
+
+export default async function Page() {
+  const items = await getPublishedProjects(LANG);
+  return (
+    <PageShell lang={LANG}>
+      <ProjectsCollection lang={LANG} projects={items} />
+    </PageShell>
+  );
+}

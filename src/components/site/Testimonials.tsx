@@ -6,11 +6,21 @@ import { localizeDigits } from '@/lib/format';
 import { getDict, type Lang } from '@/lib/i18n';
 import type { LandingTestimonial } from '@/lib/types';
 import SectionHeading from './SectionHeading';
+import { heading, sectionBandClass, shellPaddedClass, type SectionPresentation } from './presentation';
 
 const AUTO_MS = 5500;
 
 /** Review slider: swipe or use the arrows; it also moves on its own and stops while you hover, focus or press pause. */
-export default function Testimonials({ lang, testimonials }: { lang: Lang; testimonials: LandingTestimonial[] }) {
+export default function Testimonials({
+  lang,
+  testimonials,
+  presentation,
+}: {
+  lang: Lang;
+  testimonials: LandingTestimonial[];
+  /** GP-04 Page Builder properties. Absent, the section renders as it always has. */
+  presentation?: SectionPresentation;
+}) {
   const t = getDict(lang).reviews;
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -68,10 +78,15 @@ export default function Testimonials({ lang, testimonials }: { lang: Lang; testi
   const many = pages > 1;
 
   return (
-    <section id="reviews" aria-labelledby="reviews-heading" className="bg-paper">
-      <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-28">
+    <section
+      id="reviews"
+      aria-labelledby="reviews-heading"
+      className={sectionBandClass(presentation, 'band-paper', 'band-edge-top has-pattern')}
+    >
+      <div aria-hidden className="pattern-dots" />
+      <div className={shellPaddedClass(presentation)}>
         <div className="flex items-end justify-between gap-6">
-          <SectionHeading id="reviews-heading" title={t.title} />
+          <SectionHeading id="reviews-heading" {...heading(presentation, { kicker: t.kicker, title: t.title })} />
           {many && (
             <div className="hidden shrink-0 gap-2 sm:flex">
               <button
@@ -121,15 +136,15 @@ export default function Testimonials({ lang, testimonials }: { lang: Lang; testi
               <figure
                 key={item.id}
                 data-card
-                className="lift relative flex w-[86%] shrink-0 snap-start flex-col rounded-2xl border border-line bg-surface p-6 sm:w-[calc(50%-0.75rem)] sm:p-7 lg:w-[calc(33.333%-1rem)]"
+                className="card lift relative flex w-[86%] shrink-0 snap-start flex-col p-6 sm:w-[calc(50%-0.75rem)] sm:p-7 lg:w-[calc(33.333%-1rem)]"
               >
-                <IconQuote size={34} className="absolute right-6 top-6 text-signal/15" />
+                <IconQuote size={40} className="text-signal/12 absolute right-5 top-5" />
                 <div className="flex gap-0.5 text-brand-amber" role="img" aria-label={t.rating(localizeDigits(item.rating, lang))}>
                   {[1, 2, 3, 4, 5].map((n) => (
                     <IconStar key={n} size={18} filled={n <= item.rating} />
                   ))}
                 </div>
-                <blockquote className="mt-4 flex-1 text-[0.99rem] text-ink">{item.content}</blockquote>
+                <blockquote className="text-ink mt-5 flex-1 text-step-sm leading-relaxed">{item.content}</blockquote>
                 <figcaption className="mt-6 flex items-center gap-3 border-t border-line pt-5">
                   <span
                     aria-hidden

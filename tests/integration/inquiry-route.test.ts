@@ -1,4 +1,5 @@
 ﻿import { afterEach, describe, expect, it, vi } from 'vitest';
+import { restoreEnv, setEnv } from '../setup/env';
 import { POST } from '@/app/api/inquiries/route';
 import { transaction } from '@/lib/db';
 import { sendMail, smtpConfigured } from '@/lib/mail';
@@ -10,7 +11,7 @@ vi.mock('@/lib/mail', async (importOriginal) => ({
 }));
 
 afterEach(() => {
-  vi.unstubAllEnvs();
+  restoreEnv();
   vi.clearAllMocks();
 });
 
@@ -18,7 +19,7 @@ const url = 'http://localhost/api/inquiries?lang=en';
 
 describe('public inquiry route', () => {
   it('rejects an oversized body based on its declared length', async () => {
-    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    setEnv('PUBLIC_UPLOADS_ENABLED', 'false');
     const result = await POST(new Request(url, {
       method: 'POST', headers: { 'content-length': '65537' },
     }));
@@ -27,7 +28,7 @@ describe('public inquiry route', () => {
   });
 
   it('rejects an oversized stream with no declared length', async () => {
-    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    setEnv('PUBLIC_UPLOADS_ENABLED', 'false');
     const body = new ReadableStream({
       start(controller) {
         controller.enqueue(new Uint8Array(40_000));
@@ -42,7 +43,7 @@ describe('public inquiry route', () => {
   });
 
   it('rejects an attachment while public uploads are disabled', async () => {
-    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    setEnv('PUBLIC_UPLOADS_ENABLED', 'false');
     const body = new FormData();
     body.append('files', new File(['test'], 'test.txt'));
     const result = await POST(new Request(url, { method: 'POST', body }));
@@ -51,8 +52,8 @@ describe('public inquiry route', () => {
   });
 
   it('saves a valid text-only inquiry and calls both email paths with mocked resources', async () => {
-    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
-    vi.stubEnv('NOTIFY_EMAIL', 'owner@example.test');
+    setEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    setEnv('NOTIFY_EMAIL', 'owner@example.test');
     vi.mocked(transaction).mockResolvedValue({ id: 1, ref: 'RB-2611-0001' });
     const body = new FormData();
     Object.entries({
@@ -90,7 +91,7 @@ describe('inquiry persistence when email cannot be sent', () => {
   // Each case gets its own client IP so the shared in-memory rate-limit bucket, which is
   // keyed per IP, cannot make one case fail because of the requests before it.
   const post = (ip: string) => {
-    vi.stubEnv('TRUSTED_CLIENT_IP_HEADER', 'x-forwarded-for');
+    setEnv('TRUSTED_CLIENT_IP_HEADER', 'x-forwarded-for');
     return POST(new Request(url, {
       method: 'POST', body: validForm(), headers: { 'x-forwarded-for': ip },
     }));
@@ -104,10 +105,10 @@ describe('inquiry persistence when email cannot be sent', () => {
   };
 
   it('saves and returns the reference when SMTP is not configured in production', async () => {
-    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
-    vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('SMTP_HOST', '');
-    vi.stubEnv('NOTIFY_EMAIL', 'owner@example.test');
+    setEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    setEnv('NODE_ENV', 'production');
+    setEnv('SMTP_HOST', '');
+    setEnv('NOTIFY_EMAIL', 'owner@example.test');
     expect(smtpConfigured()).toBe(false);
     // The real sendMail throws in production when SMTP is absent; reproduce that exactly.
     vi.mocked(sendMail).mockRejectedValue(new Error('SMTP is not configured'));
@@ -119,10 +120,10 @@ describe('inquiry persistence when email cannot be sent', () => {
   });
 
   it('saves and returns the reference when a configured SMTP server rejects delivery', async () => {
-    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
-    vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('SMTP_HOST', 'smtp.gmail.com');
-    vi.stubEnv('NOTIFY_EMAIL', 'owner@example.test');
+    setEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    setEnv('NODE_ENV', 'production');
+    setEnv('SMTP_HOST', 'smtp.gmail.com');
+    setEnv('NOTIFY_EMAIL', 'owner@example.test');
     expect(smtpConfigured()).toBe(true);
     vi.mocked(sendMail).mockRejectedValue(new Error('535 Authentication failed'));
     vi.mocked(transaction).mockResolvedValue({ id: 1, ref: 'RB-2611-0001' });
@@ -132,9 +133,9 @@ describe('inquiry persistence when email cannot be sent', () => {
   });
 
   it('still saves when only the client confirmation fails', async () => {
-    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
-    vi.stubEnv('SMTP_HOST', 'smtp.gmail.com');
-    vi.stubEnv('NOTIFY_EMAIL', 'owner@example.test');
+    setEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    setEnv('SMTP_HOST', 'smtp.gmail.com');
+    setEnv('NOTIFY_EMAIL', 'owner@example.test');
     vi.mocked(transaction).mockResolvedValue({ id: 1, ref: 'RB-2611-0001' });
     vi.mocked(sendMail).mockImplementation(async ({ to }) => {
       if (to === 'client@example.test') throw new Error('550 mailbox unavailable');
@@ -146,7 +147,7 @@ describe('inquiry persistence when email cannot be sent', () => {
   });
 
   it('reports a real save failure as a failure, so mail tolerance does not mask data loss', async () => {
-    vi.stubEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    setEnv('PUBLIC_UPLOADS_ENABLED', 'false');
     vi.mocked(transaction).mockRejectedValue(new Error('connection terminated'));
 
     const result = await post('203.0.113.14');
@@ -159,9 +160,9 @@ describe('inquiry persistence when email cannot be sent', () => {
 
 describe('smtpConfigured', () => {
   it('tracks only whether a host is set, never whether delivery works', () => {
-    vi.stubEnv('SMTP_HOST', '');
+    setEnv('SMTP_HOST', '');
     expect(smtpConfigured()).toBe(false);
-    vi.stubEnv('SMTP_HOST', 'smtp.gmail.com');
+    setEnv('SMTP_HOST', 'smtp.gmail.com');
     expect(smtpConfigured()).toBe(true);
   });
 });

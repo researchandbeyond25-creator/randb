@@ -1,6 +1,17 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["vitest/globals", "@testing-library/jest-dom"] },
-  "include": ["tests/**/*.ts", "tests/**/*.tsx", "vitest.config.ts", "playwright.config.ts", "src/**/*.ts", "src/**/*.tsx"],
-  "exclude": ["node_modules", ".next"]
+  "// include": "Next generates the typed-route helpers (PageProps, LayoutProps) into .next/types. The app's own tsconfig picks them up; this one has to name them too, or any route file that uses a helper fails to typecheck here only. Nothing else from .next is included.",
+  "include": [
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "next-env.d.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
 }

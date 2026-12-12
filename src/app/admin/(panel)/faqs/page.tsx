@@ -1,9 +1,18 @@
 import { requireAdmin } from '@/lib/auth';
-import Link from 'next/link';
 import Flash from '@/components/admin/Flash';
-import { ActiveBadge, Card, EmptyState, PageTitle } from '@/components/admin/ui';
+import FaqsTable, { type FaqRow } from '@/components/admin/tables/FaqsTable';
+import { LinkButton, PageHeader } from '@/components/admin/kit/surfaces';
 import { query } from '@/lib/db';
 import type { Faq } from '@/lib/types';
+
+function languages(faq: Faq): string {
+  const bn = Boolean(faq.question_bn.trim());
+  const en = Boolean(faq.question_en.trim());
+  if (bn && en) return 'Bangla + English';
+  if (bn) return 'Bangla only';
+  if (en) return 'English only';
+  return 'No question text';
+}
 
 export default async function FaqsPage({
   searchParams,
@@ -14,46 +23,35 @@ export default async function FaqsPage({
   const flash = await searchParams;
   const faqs = await query<Faq>('SELECT * FROM faqs ORDER BY sort_order, id');
 
+  const rows: FaqRow[] = faqs.map((faq) => ({
+    id: faq.id,
+    question: faq.question_bn || faq.question_en,
+    answer: faq.answer_bn || faq.answer_en,
+    sort_order: faq.sort_order,
+    is_active: faq.is_active,
+    languages: languages(faq),
+  }));
+
+  const visible = rows.filter((r) => r.is_active).length;
+
   return (
     <>
-      <PageTitle
+      <PageHeader
         title="FAQs"
         description="Questions and answers shown above the request form."
-        action={
-          <Link href="/admin/faqs/new" className="btn-primary">
+        meta={
+          <span className="text-muted text-[0.86rem]">
+            {rows.length} question{rows.length === 1 ? '' : 's'} · {visible} shown on the website
+          </span>
+        }
+        actions={
+          <LinkButton href="/admin/faqs/new" variant="primary">
             Add question
-          </Link>
+          </LinkButton>
         }
       />
       <Flash {...flash} />
-
-      <Card className="overflow-hidden">
-        {faqs.length === 0 ? (
-          <EmptyState
-            title="No questions yet"
-            hint="The FAQ section stays hidden on the website until you add one."
-            href="/admin/faqs/new"
-            cta="Add question"
-          />
-        ) : (
-          <ul className="divide-y divide-line">
-            {faqs.map((faq) => (
-              <li key={faq.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-navy-900">{faq.question_bn || faq.question_en}</p>
-                  <p className="mt-0.5 truncate text-[0.9rem] text-muted">{faq.question_bn && faq.question_en ? faq.question_en : faq.answer_bn || faq.answer_en}</p>
-                </div>
-                <div className="flex items-center gap-4">
-                  <ActiveBadge active={faq.is_active} />
-                  <Link href={`/admin/faqs/${faq.id}`} className="font-semibold text-signal hover:text-signal-600">
-                    Edit
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      <FaqsTable rows={rows} />
     </>
   );
 }

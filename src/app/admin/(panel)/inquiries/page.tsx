@@ -1,9 +1,25 @@
-import { requireAdmin } from '@/lib/auth';
 import Link from 'next/link';
-import { Card, EmptyState, PageTitle, StatusBadge } from '@/components/admin/ui';
+import { requireAdmin } from '@/lib/auth';
+import { FilterBar, Pagination, SearchField } from '@/components/admin/kit/controls';
+import { EmptyState } from '@/components/admin/kit/feedback';
+import { PageHeader, Panel } from '@/components/admin/kit/surfaces';
+import { StatusPill } from '@/components/admin/kit/status';
+import { IconFile } from '@/components/icons';
 import { query, queryOne } from '@/lib/db';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { BUDGET_RANGES, INQUIRY_STATUSES, labelOf } from '@/lib/options';
+
+/**
+ * GP-03 — project requests.
+ *
+ * Filtering, searching and paging stay in SQL exactly as before: this list is the one
+ * that grows without limit, and sending it to the browser to filter there would get
+ * slower with every inquiry. What changed is the surface — shared FilterBar, SearchField
+ * and Pagination, status counts next to each filter, and a card layout below `md` so
+ * the table no longer needs an 800px horizontal scroll on a phone.
+ *
+ * Client identity is marked with `data-customer`, which the screenshot mask redacts.
+ */
 
 const PAGE_SIZE = 20;
 
@@ -19,6 +35,8 @@ type Row = {
   created_at: Date;
   file_count: number;
 };
+
+type StatusCounts = { total: number; pending: number; in_review: number; completed: number };
 
 export default async function InquiriesPage({
   searchParams,
@@ -45,7 +63,25 @@ export default async function InquiriesPage({
   }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-  const totalRow = await queryOne<{ n: number }>(`SELECT COUNT(*)::int AS n FROM inquiries ${whereSql}`, values);
+  // Counts for the filter chips use the search term but not the status, so each chip
+  // shows how many the current search would find under that status.
+  const countValues = search ? [`%${search}%`] : [];
+  const countWhere = search
+    ? 'WHERE (ref_code ILIKE $1 OR name ILIKE $1 OR email ILIKE $1 OR phone ILIKE $1)'
+    : '';
+
+  const [totalRow, counts] = await Promise.all([
+    queryOne<{ n: number }>(`SELECT COUNT(*)::int AS n FROM inquiries ${whereSql}`, values),
+    queryOne<StatusCounts>(
+      `SELECT COUNT(*)::int                                      AS total,
+              COUNT(*) FILTER (WHERE status = 'pending')::int    AS pending,
+              COUNT(*) FILTER (WHERE status = 'in_review')::int  AS in_review,
+              COUNT(*) FILTER (WHERE status = 'completed')::int  AS completed
+         FROM inquiries ${countWhere}`,
+      countValues,
+    ),
+  ]);
+
   const total = totalRow?.n ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const current = Math.min(page, pages);
@@ -71,120 +107,157 @@ export default async function InquiriesPage({
     return qs ? `/admin/inquiries?${qs}` : '/admin/inquiries';
   };
 
+  const countFor = (value: string) =>
+    value === ''
+      ? (counts?.total ?? 0)
+      : value === 'pending'
+        ? (counts?.pending ?? 0)
+        : value === 'in_review'
+          ? (counts?.in_review ?? 0)
+          : (counts?.completed ?? 0);
+
   return (
     <>
-      <PageTitle title="Project requests" description={`${total} request${total === 1 ? '' : 's'} found.`} />
+      <PageHeader
+        title="Project requests"
+        description="Requests submitted through the website form."
+        meta={
+          <span className="text-muted text-[0.86rem]">
+            {total} request{total === 1 ? '' : 's'}
+            {status || search ? ' matching this view' : ' in total'}
+          </span>
+        }
+      />
 
-      <Card className="mb-5 p-4">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={linkFor({ status: '', page: '' })}
-              className={`rounded-full px-3.5 py-1.5 text-[0.9rem] font-medium ${!status ? 'bg-navy-900 text-white' : 'bg-paper text-muted hover:text-navy-900'}`}
-            >
-              All
-            </Link>
-            {INQUIRY_STATUSES.map((option) => (
-              <Link
-                key={option.value}
-                href={linkFor({ status: option.value, page: '' })}
-                className={`rounded-full px-3.5 py-1.5 text-[0.9rem] font-medium ${
-                  status === option.value ? 'bg-navy-900 text-white' : 'bg-paper text-muted hover:text-navy-900'
-                }`}
-              >
-                {option.label}
-              </Link>
-            ))}
-          </div>
-
-          <form action="/admin/inquiries" className="ml-auto flex gap-2">
-            {status && <input type="hidden" name="status" value={status} />}
-            <input
-              type="search"
-              name="q"
+      <Panel className="mb-5 p-3.5">
+        <form action="/admin/inquiries" className="flex flex-wrap items-center gap-3">
+          <FilterBar
+            label="Filter by status"
+            active={status}
+            hrefFor={(value) => linkFor({ status: value, page: '' })}
+            options={[
+              { value: '', label: 'All', count: countFor('') },
+              ...INQUIRY_STATUSES.map((option) => ({
+                value: option.value,
+                label: option.label,
+                count: countFor(option.value),
+              })),
+            ]}
+          />
+          <div className="flex w-full min-w-0 justify-end sm:ms-auto sm:w-auto sm:flex-1">
+            <SearchField
+              label="Search project requests"
+              placeholder="Name, email, phone or reference"
               defaultValue={search}
-              placeholder="Search name, email or reference"
-              aria-label="Search project requests"
-              className="field-input !py-2 sm:w-72"
+              hidden={{ status: status || undefined }}
             />
-            <button type="submit" className="btn-outline !px-5 !py-2">
-              Search
-            </button>
-          </form>
-        </div>
-      </Card>
+          </div>
+        </form>
+      </Panel>
 
-      <Card className="overflow-hidden">
+      <Panel className="overflow-hidden">
         {rows.length === 0 ? (
           <EmptyState
             title="No requests match this view"
-            hint={search || status ? 'Try clearing the filter or search.' : 'New requests from the website form appear here.'}
+            hint={
+              search || status
+                ? 'Try clearing the filter or searching for something shorter.'
+                : 'New requests from the website form appear here.'
+            }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[800px] text-left text-[0.93rem]">
-              <thead className="bg-paper text-muted">
-                <tr>
-                  <th className="px-5 py-3 font-semibold">Reference</th>
-                  <th className="px-5 py-3 font-semibold">Client</th>
-                  <th className="px-5 py-3 font-semibold">Service</th>
-                  <th className="px-5 py-3 font-semibold">Budget</th>
-                  <th className="px-5 py-3 font-semibold">Deadline</th>
-                  <th className="px-5 py-3 font-semibold">Status</th>
-                  <th className="px-5 py-3 font-semibold">Received</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-paper/60">
-                    <td className="px-5 py-3">
-                      <Link href={`/admin/inquiries/${row.id}`} className="font-semibold text-signal hover:text-signal-600">
-                        {row.ref_code}
-                      </Link>
-                      {row.file_count > 0 && (
-                        <span className="ml-2 text-xs text-muted">
-                          {row.file_count} file{row.file_count === 1 ? '' : 's'}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className="block font-medium text-navy-900">{row.name}</span>
-                      <span className="block text-xs text-muted">{row.email}</span>
-                    </td>
-                    <td className="max-w-[15rem] truncate px-5 py-3">{row.service_title}</td>
-                    <td className="whitespace-nowrap px-5 py-3">{labelOf(BUDGET_RANGES, row.budget_range)}</td>
-                    <td className="whitespace-nowrap px-5 py-3">{formatDate(row.deadline)}</td>
-                    <td className="px-5 py-3">
-                      <StatusBadge status={row.status} />
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3 text-muted">{formatDateTime(row.created_at)}</td>
+          <>
+            <div className="hidden md:block">
+              <table className="w-full border-collapse text-left">
+                <caption className="sr-only">Project requests</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" className="ad-th">
+                      Reference
+                    </th>
+                    <th scope="col" className="ad-th">
+                      Client
+                    </th>
+                    <th scope="col" className="ad-th">
+                      Service
+                    </th>
+                    <th scope="col" className="ad-th">
+                      Budget
+                    </th>
+                    <th scope="col" className="ad-th">
+                      Deadline
+                    </th>
+                    <th scope="col" className="ad-th">
+                      Status
+                    </th>
+                    <th scope="col" className="ad-th">
+                      Received
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.id} className="ad-row">
+                      <td className="ad-td whitespace-nowrap">
+                        <Link href={`/admin/inquiries/${row.id}`} className="text-heading font-semibold hover:underline">
+                          {row.ref_code}
+                        </Link>
+                        {row.file_count > 0 ? (
+                          <span className="text-subtle ms-2 inline-flex items-center gap-1 text-[0.75rem]">
+                            <IconFile size={12} />
+                            {row.file_count}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="ad-td" data-customer="true">
+                        <span className="text-ink block font-medium">{row.name}</span>
+                        <span className="text-subtle block text-[0.78rem]">{row.email}</span>
+                      </td>
+                      <td className="ad-td max-w-[15rem] truncate">{row.service_title || '—'}</td>
+                      <td className="ad-td whitespace-nowrap">{labelOf(BUDGET_RANGES, row.budget_range) || '—'}</td>
+                      <td className="ad-td whitespace-nowrap">{formatDate(row.deadline) || '—'}</td>
+                      <td className="ad-td">
+                        <StatusPill status={row.status} />
+                      </td>
+                      <td className="ad-td text-muted whitespace-nowrap">{formatDateTime(row.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-      {pages > 1 && (
-        <nav aria-label="Pages" className="mt-5 flex items-center justify-between text-[0.93rem]">
-          <span className="text-muted">
-            Page {current} of {pages}
-          </span>
-          <div className="flex gap-2">
-            {current > 1 && (
-              <Link href={linkFor({ page: String(current - 1) })} className="btn-outline !px-4 !py-2">
-                Previous
-              </Link>
-            )}
-            {current < pages && (
-              <Link href={linkFor({ page: String(current + 1) })} className="btn-outline !px-4 !py-2">
-                Next
-              </Link>
-            )}
-          </div>
-        </nav>
-      )}
+            <ul className="md:hidden">
+              {rows.map((row) => (
+                <li key={row.id} style={{ borderTop: '1px solid var(--rb-ad-line)' }}>
+                  <Link href={`/admin/inquiries/${row.id}`} className="hover:bg-ad-hover block px-4 py-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <span className="text-heading font-semibold">{row.ref_code}</span>
+                      <StatusPill status={row.status} />
+                    </div>
+                    <p className="text-ink mt-1 text-[0.88rem] font-medium" data-customer="true">
+                      {row.name}
+                    </p>
+                    <p className="text-muted mt-0.5 text-[0.84rem]">{row.service_title || 'No service chosen'}</p>
+                    <p className="text-subtle mt-0.5 text-[0.8rem]">
+                      {labelOf(BUDGET_RANGES, row.budget_range) || 'No budget given'} ·{' '}
+                      {formatDateTime(row.created_at)}
+                      {row.file_count > 0 ? ` · ${row.file_count} file${row.file_count === 1 ? '' : 's'}` : ''}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        <Pagination
+          page={current}
+          pageCount={pages}
+          total={total}
+          pageSize={PAGE_SIZE}
+          hrefFor={(n) => linkFor({ page: String(n) })}
+        />
+      </Panel>
     </>
   );
 }

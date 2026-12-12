@@ -1,74 +1,143 @@
-import { requireAdmin } from '@/lib/auth';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { requireAdmin } from '@/lib/auth';
 import DeleteButton from '@/components/admin/DeleteButton';
-import { Card, Field, FormMessage, LangColumns, LangNote, PageTitle, SortActiveFields } from '@/components/admin/ui';
+import { InlineMessage } from '@/components/admin/kit/feedback';
+import {
+  BilingualField,
+  Field,
+  FormActions,
+  FormGrid,
+  FormSection,
+  LangNote,
+  Toggle,
+} from '@/components/admin/kit/form';
+import { PageHeader, Panel } from '@/components/admin/kit/surfaces';
+import { RenderGroups } from '@/components/admin/cms/Fields';
+import Flash from '@/components/admin/Flash';
+import { buildFieldContext } from '@/lib/cms/form-context';
+import { SERVICE_EXTRA_GROUPS, serviceExtraFields } from '@/lib/cms/services-extra';
+import { saveServiceDetail } from '@/app/admin/cms-actions';
 import { queryOne } from '@/lib/db';
 import { SERVICE_ICONS } from '@/lib/options';
 import type { Service } from '@/lib/types';
 import { deleteService, saveService } from '../../../actions';
+
+export const dynamic = 'force-dynamic';
 
 export default async function ServiceEditPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string }>;
 }) {
   await requireAdmin();
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, saved } = await searchParams;
   const isNew = id === 'new';
-  const service = isNew ? null : await queryOne<Service>('SELECT * FROM services WHERE id = $1', [Number(id) || 0]);
+  const service = isNew
+    ? null
+    : await queryOne<Record<string, unknown> & Service>('SELECT * FROM services WHERE id = $1', [Number(id) || 0]);
   if (!isNew && !service) notFound();
+
+  // GP-04 added the detail page's own fields. They are a second form so the existing
+  // service form — and the validation and request-form relationship behind it — is
+  // untouched.
+  const extraCtx = service ? await buildFieldContext(serviceExtraFields(), service) : null;
 
   return (
     <>
-      <p className="mb-3 text-[0.93rem]">
-        <Link href="/admin/services" className="text-signal hover:underline">
+      <p className="mb-3 text-[0.86rem]">
+        <Link href="/admin/services" className="text-muted hover:underline">
           ← All services
         </Link>
       </p>
-      <PageTitle title={isNew ? 'Add service' : 'Edit service'} />
-      <FormMessage error={error} />
+      <PageHeader title={isNew ? 'Add service' : 'Edit service'} />
+      <Flash saved={saved} />
+      {error ? (
+        <InlineMessage tone="danger" className="mb-5">
+          {error}
+        </InlineMessage>
+      ) : null}
 
-      <Card className="max-w-4xl p-6">
-        <form action={saveService} className="space-y-5">
-          {service && <input type="hidden" name="id" value={service.id} />}
+      <form action={saveService} className="max-w-4xl space-y-5">
+        {service ? <input type="hidden" name="id" value={service.id} /> : null}
 
-          <Field label="Service name" name="title" required hint="Shown as written on both the Bangla and the English page.">
-            <input id="title" name="title" required maxLength={150} defaultValue={service?.title ?? ''} className="field-input" />
+        <FormSection title="Name and icon" description="How the service is identified across the website.">
+          <Field
+            label="Service name"
+            name="title"
+            required
+            hint="Shown as written on both the Bangla and the English page."
+          >
+            <input
+              id="title"
+              name="title"
+              required
+              maxLength={150}
+              defaultValue={service?.title ?? ''}
+              className="ad-input"
+              aria-describedby="title-hint"
+            />
           </Field>
+          <Field label="Icon" name="icon">
+            <select
+              id="icon"
+              name="icon"
+              defaultValue={service?.icon ?? 'general'}
+              className="ad-input sm:max-w-xs"
+            >
+              {SERVICE_ICONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </FormSection>
 
+        <FormSection title="Description" description="The service card text and its bullet points.">
           <LangNote />
-          <LangColumns
-            bn={
-              <>
-                <Field label="Short description" name="summary_bn">
-                  <textarea id="summary_bn" name="summary_bn" lang="bn" rows={3} maxLength={500} defaultValue={service?.summary_bn ?? ''} className="field-input resize-y" />
-                </Field>
-                <Field label="Bullet points" name="features_bn" hint="One point per line, up to 10.">
-                  <textarea id="features_bn" name="features_bn" lang="bn" rows={5} defaultValue={(service?.features_bn ?? []).join('\n')} className="field-input resize-y" />
-                </Field>
-              </>
-            }
-            en={
-              <>
-                <Field label="Short description" name="summary_en">
-                  <textarea id="summary_en" name="summary_en" lang="en" rows={3} maxLength={500} defaultValue={service?.summary_en ?? ''} className="field-input resize-y" />
-                </Field>
-                <Field label="Bullet points" name="features_en" hint="One point per line, up to 10.">
-                  <textarea id="features_en" name="features_en" lang="en" rows={5} defaultValue={(service?.features_en ?? []).join('\n')} className="field-input resize-y" />
-                </Field>
-              </>
-            }
+          <BilingualField
+            label="Short description"
+            baseName="summary"
+            render={(name, lang) => (
+              <textarea
+                id={name}
+                name={name}
+                lang={lang}
+                rows={3}
+                maxLength={500}
+                defaultValue={(lang === 'bn' ? service?.summary_bn : service?.summary_en) ?? ''}
+                className="ad-input resize-y"
+              />
+            )}
           />
+          <BilingualField
+            label="Bullet points"
+            baseName="features"
+            hint="One point per line, up to 10."
+            render={(name, lang) => (
+              <textarea
+                id={name}
+                name={name}
+                lang={lang}
+                rows={5}
+                defaultValue={((lang === 'bn' ? service?.features_bn : service?.features_en) ?? []).join('\n')}
+                className="ad-input resize-y"
+              />
+            )}
+          />
+        </FormSection>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+        <FormSection title="Price and placement">
+          <FormGrid>
             <Field
               label="Starting price (BDT)"
               name="starting_price"
-              hint='Numbers only, for example 5000. The site shows "৳৫,০০০ থেকে" / "From ৳5,000". Leave empty to show "priced per project".'
+              optionalNote
+              hint='Numbers only, for example 5000. Leave empty to show "priced per project".'
             >
               <input
                 id="starting_price"
@@ -77,37 +146,68 @@ export default async function ServiceEditPage({
                 pattern="[0-9]*"
                 maxLength={9}
                 defaultValue={service?.starting_price ?? ''}
-                className="field-input"
+                className="ad-input"
+                aria-describedby="starting_price-hint"
               />
             </Field>
-            <Field label="Icon" name="icon">
-              <select id="icon" name="icon" defaultValue={service?.icon ?? 'general'} className="field-input">
-                {SERVICE_ICONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+            <Field label="Sort order" name="sort_order" hint="Smaller numbers appear first.">
+              <input
+                id="sort_order"
+                name="sort_order"
+                type="number"
+                min={0}
+                max={9999}
+                defaultValue={service?.sort_order ?? 0}
+                className="ad-input"
+                aria-describedby="sort_order-hint"
+              />
             </Field>
-          </div>
+          </FormGrid>
+          <Toggle
+            name="is_active"
+            label="Show on the website"
+            hint="Also controls whether it appears as a choice in the request form."
+            defaultChecked={service?.is_active ?? true}
+          />
+        </FormSection>
 
-          <SortActiveFields sortOrder={service?.sort_order ?? 0} isActive={service?.is_active ?? true} />
+        <FormActions submitLabel={isNew ? 'Add service' : 'Save changes'} cancelHref="/admin/services" />
+      </form>
 
-          <button type="submit" className="btn-primary">
-            {isNew ? 'Add service' : 'Save changes'}
-          </button>
+      {service && extraCtx ? (
+        <form action={saveServiceDetail} className="mt-8 max-w-4xl space-y-5">
+          <input type="hidden" name="id" value={service.id} />
+          <Panel padded>
+            <h2 className="text-heading text-[0.95rem] font-semibold">The service’s own page</h2>
+            <p className="text-muted mt-2 text-[0.88rem] leading-relaxed">
+              Everything above is what the homepage card shows. What follows is the service’s detail page, which
+              is optional — a service without it still appears on the homepage. “Show on the website” above
+              controls both.
+            </p>
+          </Panel>
+          <RenderGroups groups={SERVICE_EXTRA_GROUPS} row={service} ctx={extraCtx} />
+          <FormActions submitLabel="Save the detail page" cancelHref="/admin/services" />
         </form>
-      </Card>
+      ) : null}
 
-      {service && (
+      {isNew ? (
+        <InlineMessage tone="info" className="mt-6">
+          Add the service first. Its detail page, cover image and search settings can be filled in once it
+          exists.
+        </InlineMessage>
+      ) : null}
+
+      {service ? (
         <form action={deleteService} className="mt-6">
           <input type="hidden" name="id" value={service.id} />
           <DeleteButton
             label="Delete service"
-            confirmText={`Delete "${service.title}"? Past requests keep the service name. To only hide it, untick "Show on the website" instead.`}
+            title={`Delete "${service.title}"?`}
+            confirmText='Past requests keep the service name, so your records stay intact. To only take it off the website, untick "Show on the website" instead.'
+            confirmWord="delete"
           />
         </form>
-      )}
+      ) : null}
     </>
   );
 }

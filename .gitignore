@@ -25,6 +25,14 @@ credentials*.json
 # Internal operational reports: kept locally, never part of the production source
 RB_FINAL_*_REPORT.md
 
+# Screenshot evidence for the GP reports: kept on disk, out of the repository.
+#
+# 434 PNGs, 272 MB, regenerable by the capture specs — and the admin shots render real
+# local inquiry records. They are masked before capture (tests/e2e/helpers/mask.ts), but
+# masking is a mitigation, not a reason to publish customer screens in a repository that
+# will be pushed. The written reports cite them by path; the files stay where they are.
+docs/growth-platform/evidence/
+
 # Private runtime data and backup artifacts
 storage/
 backups/

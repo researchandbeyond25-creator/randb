@@ -116,19 +116,24 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
       <div aria-hidden className="aurora -left-40 top-10 h-[26rem] w-[26rem] bg-brand-blue !opacity-45" />
       <div aria-hidden className="aurora -bottom-40 right-0 h-[22rem] w-[22rem] bg-brand-violet !opacity-40" style={{ animationDelay: '-8s' }} />
 
-      <div className="mx-auto grid max-w-6xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[0.85fr_1.15fr] lg:py-28">
-        <div data-reveal="left" className="lg:pr-6">
-          <span aria-hidden className="fan">
-            <i />
-            <i />
-            <i />
-          </span>
-          <h2 id="inquiry-heading" className="mt-3 text-[1.75rem] font-bold sm:text-[2.2rem]">
+      <div className="shell section-y grid gap-12 lg:grid-cols-[0.82fr_1.18fr]">
+        <div data-reveal="left" className="lg:sticky lg:top-28 lg:self-start lg:pr-6">
+          <div className="flex items-center gap-3.5">
+            <span aria-hidden className="fan">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="band-muted font-display text-step-xs font-semibold uppercase tracking-[0.18em]">
+              {t.kicker}
+            </span>
+          </div>
+          <h2 id="inquiry-heading" className="band-text mt-4 text-step-2xl font-bold">
             {t.title}
           </h2>
-          <p className="mt-4 text-[1.05rem] text-white/75">{t.lead}</p>
+          <p className="band-muted mt-4 text-step-md leading-relaxed">{t.lead}</p>
 
-          <ul className="mt-7 space-y-4 text-[0.96rem] text-white/75">
+          <ul className="band-muted band-line mt-8 space-y-4 border-t pt-7 text-step-sm">
             {maxUploadMb > 0 && <li className="flex gap-3">
               <IconShield size={20} className="mt-0.5 shrink-0 text-brand-cyan" />
               {t.pointFiles}
@@ -140,9 +145,9 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
           </ul>
 
           {whatsappUrl && (
-            <div className="mt-8 rounded-2xl border border-white/15 bg-white/6 p-5 backdrop-blur">
-              <p className="text-[0.96rem] text-white/75">{t.whatsappPrompt}</p>
-              <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn-ghost-light mt-3 w-full !py-2.5 sm:w-auto">
+            <div className="band-chip mt-8 rounded-2xl p-5 backdrop-blur">
+              <p className="band-muted text-step-sm">{t.whatsappPrompt}</p>
+              <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn-ghost-band mt-3 w-full !py-2.5 sm:w-auto">
                 <IconChat size={19} />
                 {t.whatsappCta}
               </a>
@@ -150,7 +155,7 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
           )}
         </div>
 
-        <div data-reveal="right" className="rounded-3xl border border-white/10 bg-surface p-6 text-ink shadow-[0_40px_90px_-50px_rgb(0_0_0/0.9)] sm:p-8">
+        <div data-reveal="right" className="border-line bg-surface text-ink rounded-3xl border p-6 sm:p-8 lg:p-9" style={{ boxShadow: 'var(--rb-band-shadow)' }}>
           {status === 'done' ? (
             <div className="hero-pop py-8 text-center" role="status">
               <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-brand-cyan via-brand-blue to-brand-violet text-white">
@@ -183,7 +188,9 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
                 <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <fieldset className="min-w-0">
+                <legend className="field-group-legend">{t.groupContact}</legend>
+                <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="name" className="field-label">
                     {t.name} {required}
@@ -233,6 +240,12 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
                   {errors.contact_method && <p id="contact_method-error" className="field-error">{errors.contact_method}</p>}
                 </div>
 
+                </div>
+              </fieldset>
+
+              <fieldset className="mt-7 min-w-0">
+                <legend className="field-group-legend">{t.groupProject}</legend>
+                <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label htmlFor="service" className="field-label">
                     {t.service} {required}
@@ -337,9 +350,10 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
                     </ul>
                   )}
                 </div>}
-              </div>
+                </div>
+              </fieldset>
 
-              <button type="submit" className="btn-primary mt-6 w-full" disabled={status === 'sending'}>
+              <button type="submit" className="btn-primary mt-8 w-full" disabled={status === 'sending'}>
                 {status === 'sending' ? (
                   <span aria-hidden className="spinner block h-[18px] w-[18px] rounded-full border-2 border-navy-950/30 border-t-navy-950" />
                 ) : (

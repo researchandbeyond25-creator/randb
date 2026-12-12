@@ -8,7 +8,10 @@ export const dynamic = 'force-dynamic';
 export default function robots(): MetadataRoute.Robots {
   const site = publicSiteUrl();
   return {
-    rules: { userAgent: '*', disallow: ['/admin', '/api'] },
+    // /dev holds the development-only showcase preview, which 404s in production.
+    // It is listed anyway so the synthetic content can never be crawled from a
+    // non-production deployment either.
+    rules: { userAgent: '*', disallow: ['/admin', '/api', '/dev'] },
     sitemap: site ? new URL('/sitemap.xml', site).href : undefined,
   };
 }

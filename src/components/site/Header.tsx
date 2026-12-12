@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { IconClose, IconMenu } from '@/components/icons';
+import { IconArrowRight, IconClose, IconMenu } from '@/components/icons';
 import { getDict, type Lang } from '@/lib/i18n';
 import LangSwitch from './LangSwitch';
 import Logo from './Logo';
@@ -9,8 +9,43 @@ import ThemeToggle from './ThemeToggle';
 
 const SECTIONS = ['services', 'process', 'about', 'faq'] as const;
 
-export default function Header({ lang, campaign }: { lang: Lang; campaign: string }) {
+/** One header link, as the Navigation Manager publishes it. */
+export type HeaderLink = { label: string; href: string };
+
+/**
+ * GP-04 — the header's menu becomes data when the owner publishes one.
+ *
+ * `links` replaces the built-in four. The reading-progress bar, the active-section
+ * highlight and the mobile index all keep working, because the highlight is keyed on
+ * the id in a `#anchor` href rather than on a hard-coded list. A published link to
+ * another page simply never becomes the active one, which is correct — it is not a
+ * section of this page.
+ *
+ * With no published navigation the built-in menu stands, so the site is never left
+ * without a way to move around it.
+ */
+export default function Header({
+  lang,
+  campaign,
+  links,
+}: {
+  lang: Lang;
+  campaign: string;
+  links?: HeaderLink[];
+}) {
   const t = getDict(lang);
+  const menu: HeaderLink[] =
+    links && links.length ? links : SECTIONS.map((id) => ({ label: t.nav[id], href: `#${id}` }));
+  // The ids the observer watches, as one string so the effect below has a dependency
+  // that can be compared by value: `menu` is rebuilt on every render, and an array
+  // dependency would restart the observer each time.
+  const observedIds = ['top', ...SECTIONS, 'reviews', 'inquiry']
+    .concat(
+      menu
+        .map((link) => (link.href.startsWith('#') ? link.href.slice(1) : null))
+        .filter((id): id is string => Boolean(id)),
+    )
+    .join(',');
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [active, setActive] = useState<string>('');
@@ -47,12 +82,12 @@ export default function Header({ lang, campaign }: { lang: Lang; campaign: strin
       },
       { rootMargin: '-45% 0px -50% 0px' },
     );
-    ['top', ...SECTIONS, 'reviews', 'inquiry'].forEach((id) => {
+    for (const id of new Set(observedIds.split(','))) {
       const el = document.getElementById(id);
       if (el) observer.observe(el);
-    });
+    }
     return () => observer.disconnect();
-  }, []);
+  }, [observedIds]);
 
   // the open mobile menu covers the page, so stop the page behind it from scrolling
   useEffect(() => {
@@ -72,38 +107,57 @@ export default function Header({ lang, campaign }: { lang: Lang; campaign: strin
             'border-line bg-bg text-heading'
           : scrolled
             ? 'border-line bg-[var(--rb-header)] text-heading shadow-[0_8px_30px_-22px_rgb(0_0_0/0.6)] backdrop-blur-md'
-            : 'border-transparent bg-transparent text-white'
+            : // Over the hero band, which is light in Day Mode and navy in Night Mode:
+              // follow the band's own text colour instead of assuming white.
+              'border-transparent bg-transparent band-text'
       }`}
     >
       <div className="mx-auto flex h-[4.25rem] max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <a href="#top" aria-label={t.nav.home} className="shrink-0">
-          <Logo onDark={!solid} stacked />
+          <Logo onBand={!solid} stacked />
         </a>
 
-        <nav aria-label={t.nav.main} className="hidden items-center gap-6 lg:flex">
-          {SECTIONS.map((id) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              aria-current={active === id ? 'true' : undefined}
-              className={`relative py-2 text-[0.95rem] transition-opacity after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:origin-left after:rounded-full after:bg-brand-orange after:transition-transform after:duration-300 hover:opacity-100 ${
-                active === id ? 'opacity-100 after:scale-x-100' : 'opacity-75 after:scale-x-0 hover:after:scale-x-100'
-              }`}
-            >
-              {t.nav[id]}
-            </a>
-          ))}
+        {/* GP-02A: the links sit in their own contained group, so the bar reads as
+            brand | navigation | actions instead of one undifferentiated row. */}
+        <nav
+          aria-label={t.nav.main}
+          className={`hidden items-center gap-1 rounded-full border px-2 py-1 transition-colors duration-300 lg:flex ${
+            solid ? 'border-line bg-surface-2/70' : 'band-line band-chip backdrop-blur'
+          }`}
+        >
+          {menu.map((link) => {
+            const on = link.href === `#${active}`;
+            return (
+              <a
+                key={link.href + link.label}
+                href={link.href}
+                aria-current={on ? 'true' : undefined}
+                className={`relative rounded-full px-3.5 py-2 text-step-sm transition-[background-color,opacity] duration-200 ${
+                  on
+                    ? solid
+                      ? 'bg-surface text-signal font-semibold opacity-100 shadow-[var(--rb-shadow-xs)]'
+                      : 'bg-surface/60 font-semibold opacity-100'
+                    : 'opacity-75 hover:opacity-100'
+                }`}
+              >
+                {link.label}
+              </a>
+            );
+          })}
         </nav>
 
         <div className="flex items-center gap-2">
           <LangSwitch lang={lang} campaign={campaign} label={t.switches.language} />
           <ThemeToggle label={t.switches.theme} />
-          <a href="#inquiry" className="btn-primary ml-1 hidden !px-5 !py-2.5 md:inline-flex">
+          {/* GP-02: was md: (768px), so every phone lost the header CTA entirely.
+              From sm: up it is a real button; below that the full-width CTA inside the
+              mobile menu carries the action, rather than crowding a 360px bar. */}
+          <a href="#inquiry" className="btn-primary ml-1 hidden !px-5 !py-2.5 sm:inline-flex">
             {t.nav.ctaShort}
           </a>
           <button
             type="button"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-current/20 lg:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-current/25 lg:hidden"
             aria-expanded={open}
             aria-controls="mobile-menu"
             aria-label={open ? t.nav.close : t.nav.open}
@@ -127,21 +181,42 @@ export default function Header({ lang, campaign }: { lang: Lang; campaign: strin
           aria-label={t.nav.mobile}
           className="fixed inset-x-0 bottom-0 top-[4.25rem] overflow-y-auto border-t border-line bg-bg px-4 pb-8 pt-2 text-heading lg:hidden"
         >
-          {SECTIONS.map((id, i) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              className="hero-rise block border-b border-line py-4 text-[1.05rem] font-medium"
-              style={{ '--d': `${i * 50}ms` } as React.CSSProperties}
-              onClick={() => setOpen(false)}
-            >
-              {t.nav[id]}
-            </a>
-          ))}
+          {/* GP-02A: numbered rows with a chevron and an active marker, so the menu
+              reads as a navigable index rather than a stack of plain links. */}
+          <ul className="pt-2">
+            {menu.map((link, i) => {
+              const on = link.href === `#${active}`;
+              return (
+                <li key={link.href + link.label}>
+                  <a
+                    href={link.href}
+                    aria-current={on ? 'true' : undefined}
+                    className="hero-rise border-line flex min-h-16 items-center gap-4 border-b"
+                    style={{ '--d': `${i * 50}ms` } as React.CSSProperties}
+                    onClick={() => setOpen(false)}
+                  >
+                    <span
+                      aria-hidden
+                      className={`font-display text-step-xs font-bold tabular-nums ${
+                        on ? 'text-signal' : 'text-subtle'
+                      }`}
+                    >
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                    <span className={`flex-1 text-step-md ${on ? 'text-signal font-semibold' : 'font-medium'}`}>
+                      {link.label}
+                    </span>
+                    <IconArrowRight size={18} className="text-subtle shrink-0" />
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+
           <a
             href="#inquiry"
-            className="btn-primary hero-rise mt-6 w-full"
-            style={{ '--d': '220ms' } as React.CSSProperties}
+            className="btn-primary hero-rise mt-7 w-full"
+            style={{ '--d': '240ms' } as React.CSSProperties}
             onClick={() => setOpen(false)}
           >
             {t.nav.cta}

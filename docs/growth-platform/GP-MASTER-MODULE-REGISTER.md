@@ -1,0 +1,378 @@
+# GP Master Module Register
+
+**Release:** Campaign Ready Release v1.0 · **Baseline:** `6cca45f` · **Updated:** 2026-12-12
+
+Maps the 18 Growth Platform modules against code that exists today and against the
+**suspended** Business OS plan. Status values: **Implemented** · **Partial** · **Missing**.
+
+> The Business OS roadmap (`RB_REQUIREMENTS_BASELINE/`, `RB_DEVELOPMENT_BASELINE/`) is
+> **suspended, not cancelled**. Every GP module below either reuses a Business OS
+> requirement or defers it. Nothing is deleted.
+
+> **Updated 2026-12-11 (GP-02B).** The owner approved expanding the public site from a
+> research-consultancy landing page into a research, intelligence and technology business
+> website, on three pillars: Research (Knowledge & Discovery), Intelligence (Data & AI) and
+> Technology (Software & Innovation). GP-02 is now delivered in three parts — GP-02
+> (tokens), GP-02A (visual redesign) and GP-02B (business architecture) — and GP-04 grows to
+> cover the new content entities. See `GP-PUBLIC-WEBSITE-ARCHITECTURE.md`,
+> `GP-CONTENT-ENTITY-CONTRACTS.md` and `GP-CMS-CONTROL-MATRIX.md`.
+
+> **Updated 2026-12-12 (GP-04).** The CMS is built. GP-04 delivered GP-06 (products),
+> GP-07 (portfolio and case studies) and GP-08 (media library) as part of itself, because
+> all three are entities in one descriptor-driven CMS and separate implementations would
+> have duplicated its persistence and its screens. Those three entries now record what was
+> built and where. Batch 4 is therefore complete apart from GP-05's service detail pages,
+> which GP-04 also delivered. See `GP-04-IMPLEMENTATION-REPORT.md`.
+
+> **Updated 2026-12-12 (GP-04A).** Six fixes against the delivered CMS, completed as
+> GP-04A-R. Three of GP-04's recorded gaps are now closed: image processing exists
+> (upload-time metadata stripping, WebP re-encoding and responsive renditions, migration
+> `0003`), the process-step wording is owner content (migration `0002`), and the backup
+> **restore** is proved without granting the application role any privilege. One
+> publication-isolation defect in media replacement was found and corrected. See
+> `GP-04A-HARDENING-REPORT.md`.
+
+---
+
+## Status summary
+
+| | Count |
+|---|---|
+| Implemented | 3 |
+| Partial | 5 |
+| Missing | 10 |
+
+Database tables today: **28** — 7 at the GP-01 baseline, plus 19 from migration `0001`,
+plus `schema_migrations` from the runner, plus `process_steps` from `0002`. The counts in
+the table above are unchanged from the GP-01 baseline assessment and are not re-scored
+here. Estimated new tables for the full register: **22–24** — the
+original 9–11 plus 13 for the business content entities (product, project, case study,
+industry, technology group, technology item, team member, insight, announcement, why-us
+point, section config, CTA config, media reference).
+
+---
+
+## GP-01 — Production & Deployment Recovery · **Implemented**
+
+**Exists:** Webpack production build; verified-TLS Aiven connectivity via `sslOptions()` with
+`DATABASE_CA_CERT` / `DATABASE_CA_CERT_FILE`; security headers in `next.config.mjs`;
+idempotent `db/schema.sql` + `scripts/migrate.mjs`; `scripts/cloud-preflight.mjs`,
+`verify-r2.mjs`, `verify-smtp.mjs`.
+**Reusable:** all of it.
+**Missing:** `output: 'standalone'`; HSTS header; automated backup evidence.
+**DB changes:** none. **Dependencies:** none. **Priority:** P0 — done bar owner items.
+**Acceptance:** all public routes 200, `/admin` → 307, DB-driven content renders, no
+weakened TLS. **Met** (see GP-01 report §2), subject to blockers S1–S3.
+
+## GP-02 — Public Website UI/UX · **Implemented** (GP-02 · GP-02A · GP-02B)
+
+Delivered in three parts. GP-02 extended the token system; **GP-02A** was the visual
+redesign after the owner rejected GP-02's visuals as token-level only; **GP-02B** added the
+business architecture, positioning and showcase components.
+
+**Exists:** the token system with `:root`/`.dark` themes and a Tailwind 4 `@theme inline`
+block, extended in GP-02A with the feature-band system; bilingual `/` and `/en`;
+`prefers-reduced-motion`; recomposed Hero, Services, Process, About, Footer, Header;
+plus the GP-02B business layer — a 19-section registry with conditional rendering
+(`src/lib/content/sections.ts`), typed content contracts (`src/lib/content/types.ts`),
+and 13 data-driven business components in `src/components/site/business/` covering
+products, projects, case studies, industries, technology, why-us, insights, team,
+announcement and final CTA.
+**Reusable:** all of it — **extend, do not replace**. GP-04 supplies data to the existing
+components rather than rebuilding them.
+**Missing:** collection and detail routes (`/products`, `/projects`, `/case-studies`,
+`/solutions`, `/insights`, campaign pages) — specified in
+`GP-PUBLIC-WEBSITE-ARCHITECTURE.md` §5 but not built, because no route may ship before it
+has content; grouped mega-menu navigation, which waits on those routes.
+**DB changes:** none in GP-02/A/B. The entity contracts are implemented by GP-04.
+**Dependencies:** GP-04 for every record-backed section.
+**Priority:** P0 — done, pending owner approval of GP-02B.
+**Acceptance:** WCAG 2.1 AA; LCP < 2.5 s warm; both themes pass contrast; no horizontal
+overflow at 360/768/1280/1920 px; keyboard reachable. **Met** — homepage 87–89 text nodes
+per language/theme and preview 209 per combination, all AA; LCP 388 ms / 432 ms warm.
+
+## GP-03 — Admin Panel Design System · **Implemented**
+
+**Delivered:** a sidebar application shell with eight navigation groups; a design-token
+layer for the admin with working dark mode; an advanced data table (search, sort,
+configurable columns, paging, row actions, card layout below `md`); a form system with
+grouped sections, bilingual fields, inline validation display and one action bar; dialog
+with real focus management and type-to-confirm; toast, inline message, empty, loading,
+error and "not tracked" states; status chips in six measured tones; a destination picker
+that can only produce links to routes that exist; a media-reference picker. Every existing
+admin screen was rebuilt on it, and the dashboard was rebuilt on real database figures
+with four metrics shown as unavailable rather than zero.
+
+**Removed:** `Shell.tsx`, `NavLink.tsx`, `ui.tsx` — all superseded, no capability lost.
+**Not built:** persistence for section order and visibility (needs a schema change, GP-04);
+a media library and upload path (public uploads are out of scope by instruction).
+**DB changes:** none. **Dependencies:** none — unblocks GP-04 to GP-18.
+**Evidence:** `GP-03-IMPLEMENTATION-REPORT.md`, `GP-ADMIN-DESIGN-SYSTEM.md`,
+`GP-ADMIN-COMPONENT-INVENTORY.md`, `evidence/gp03-admin-before`, `evidence/gp03-admin-after`.
+**Priority:** P0 — done, pending owner approval.
+
+## GP-04 — Website CMS & Section Controls · **Implemented**
+
+**Built:** 19 tables, 2 derived views, 21 additive columns on `services`, in one
+checksummed migration (`0001-cms-foundation`). A central media library. A persistent
+homepage page builder with per-section properties. Hero, navigation, reusable-CTA, closing
+CTA and footer managers. Nine business entities on one descriptor-driven list screen and
+one descriptor-driven editor. Eight new public routes in both languages with per-record
+SEO, hreflang and published-only sitemap entries. An authenticated draft preview.
+**Publishing model:** the live columns are the draft; `published_snapshot JSONB` is what
+the public reads; one public reader (`publishedRows`) and no second path. Unpublishing
+clears the snapshot, which is why it also empties the sitemap, the collection page and the
+media permission view at the same moment.
+**Reusable:** `src/lib/cms/schema.ts` descriptors — a new entity is a descriptor plus a
+table, not a new screen. `SECTION_CAPABILITIES` in `src/lib/cms/page.ts` — a property is
+offered only where a component honours it.
+**Not built:** insights records (GP-18); campaign pages.
+**Closed by GP-04A:** process-step wording is now owner content (migration `0002`), and
+image processing exists (migration `0003`) — both were listed here as not built.
+**DB changes:** as above, additive only. `settings` was **not** extended: business
+identity and contact stay there, and nothing moved.
+**Dependencies:** GP-03. **Priority:** P1 — Batch 4. **Delivered:** 2026-12-12.
+**Acceptance met:** the owner can reorder, hide and restyle every homepage section without
+a deploy; the public page reflects a publish immediately; publishing the first product,
+project or case study makes its section and its detail page appear with no code change; a
+project's client name stays hidden unless permission is recorded; an unverified result
+carries its verification note. All verified end to end through the admin UI against a
+production build — `GP-04-IMPLEMENTATION-REPORT.md` §5.
+**Evidence:** `GP-04-IMPLEMENTATION-REPORT.md`,
+`GP-04-DATABASE-MIGRATION-REGISTER.md`, `GP-04-CMS-USER-GUIDE.md`,
+`GP-04-MEDIA-SECURITY-AND-STORAGE.md`, `GP-04-PRODUCTION-MIGRATION-PLAN.md`,
+`tests/e2e/gp04-owner-workflow.spec.ts`, `tests/e2e/gp04-public-pages.spec.ts`,
+`GP-04A-HARDENING-REPORT.md`.
+**GP-04A additions:** 3 migrations in place of 1; `process_steps` (28 tables in total);
+`media_assets.derivatives`; the image pipeline; 76 new tests across 7 files; the restore
+procedure proved. Suite: 156 unit/component/integration/security tests and 112 passing
+Playwright tests against a Hostinger-compatible production build.
+**Open:** nothing in GP-04 or GP-04A is staged or committed. Production migration, a
+production restore proof, the `zod` advisory and a Git checkpoint commit remain release
+gates — `GP-04A-HARDENING-REPORT.md` §13. The two inactive test FAQ records were deleted
+on 12 Dec 2026 under owner authorisation, closing FIX-06.
+
+## GP-05 — Service Management · **Implemented**
+
+**Exists:** full bilingual CRUD, `services` table with `summary_bn/en`, `features_bn/en`
+(TEXT[]), numeric `starting_price`; `starting_price_text_v1` retained for v1 reference;
+admin list + detail routes.
+**Reusable:** this was the reference pattern; GP-04's descriptor layer now is.
+**Completed in GP-04:** slug-addressable detail pages at `/services/<slug>` and
+`/en/services/<slug>`, media attachment from the central library, deliverables, related
+services, a reusable CTA, per-service SEO, and a published snapshot so an edit to a live
+service no longer reaches visitors before it is published.
+**Extended, not rebuilt:** the GP-04 fields are a second form on the same screen with its
+own action. The original form, its validation schema, its save action and the inquiry
+relationship are untouched, and `is_active` remains the single visibility switch.
+**DB changes:** 21 additive columns; see `GP-04-DATABASE-MIGRATION-REGISTER.md` §2.3.
+**Acceptance met:** existing behaviour preserved — the owner's four services render as
+before and now also have detail pages and sitemap entries.
+
+## GP-06 — Product Management · **Implemented in GP-04**
+
+**Built:** the `products` table, the admin screens, and the public collection and detail
+routes in both languages. Delivered by GP-04 rather than as a module of its own, because
+it shares one descriptor-driven editor with eight other entities — a separate
+implementation would have been the duplicate architecture GP-04 was told not to create.
+**Beyond the original scope:** gallery, approved external demo video, availability state,
+pricing model, and a switch for whether a price is shown at all. Nothing is sold on the
+site; a price is information and the button opens a conversation.
+**Acceptance met:** CRUD in both languages, public listing and detail, draft and published
+states — verified in `tests/e2e/gp04-owner-workflow.spec.ts`.
+**Remaining:** owner content. No product records exist.
+
+## GP-07 — Portfolio & Case Studies · **Implemented in GP-04**
+
+**Built:** `projects` and `case_studies` as separate tables, with a case study able to
+link to a project and read its title, client, sector, cover and technology from it, so the
+two can never tell different stories. Admin screens and public collection and detail
+routes in both languages.
+**Confidentiality:** a project's client name is stored but published only when written
+permission is recorded; otherwise the page shows the sector. Verified by test: the recorded
+name is absent from the public response.
+**Outcome figures:** a case study's outcome figures are published together with the note on
+how they were verified. A number with no explanation is not presented as a fact.
+**Acceptance met:** CRUD, public listing and detail, at least one measurable outcome field,
+both themes and both languages at 360 / 768 / 1280 / 1920 px —
+`tests/e2e/gp04-public-pages.spec.ts`.
+**Remaining:** owner content. No project or case-study records exist.
+
+## GP-08 — Media Library · **Implemented in GP-04**
+
+**Built:** `media_assets`, the library at `/admin/media`, an in-form picker fed by a
+read-only admin API, upload / replace / remove, folders, search, and ALT text held once per
+asset in both languages. Built **first** within GP-04, before the entities that reference
+media, so nothing had to be retrofitted.
+**Reused as planned:** the existing R2 storage layer and the private-delivery pattern. The
+inquiry attachment namespace (`inquiries/`) and the website media namespace (`media/`) are
+separate by prefix, by route and by permission check.
+**Permission is derived, not stored:** the `published_media` view computes, on every
+request, which asset ids a visitor may fetch, from the published snapshots. An asset is
+public only while a published record uses it. Knowing the URL is not enough —
+`/api/media/<id>` returns 404 to an anonymous caller for an unused asset.
+**Deviation:** ALT text is prompted and warned about, not required. A decorative image
+correctly has none; see `GP-CMS-CONTROL-MATRIX.md` §6.
+**Completed in GP-04A (FIX-02):** this entry previously read "Not built: image variants.
+Nothing is resized, re-encoded or stripped of EXIF data." An upload is now decoded,
+stripped of EXIF, GPS, device, author, IPTC and XMP data, re-encoded as WebP, bounded in
+size and given narrower renditions recorded in `media_assets.derivatives` (migration
+`0003`); `srcset` is emitted on the public page and widths are served at `?w=`. The
+uploaded bytes are discarded. `sharp` is now a pinned, explicit production dependency.
+**Also corrected in GP-04A:** replacing the file behind a **published** asset used to
+change the live site at upload time, bypassing the draft/published lifecycle, because a
+snapshot stores the media id. It is now refused, with the lifecycle-respecting route named.
+**Still not built:** rendition variants for animations, and any processing of PDFs or of
+assets uploaded before `0003` — each a deliberate decision, recorded in
+`GP-04-MEDIA-SECURITY-AND-STORAGE.md` §4A.
+**Acceptance met:** upload once and reuse anywhere; private objects never publicly
+addressable — including every rendition width.
+**Evidence:** `GP-04-MEDIA-SECURITY-AND-STORAGE.md`, `GP-04A-HARDENING-REPORT.md` §4,
+`tests/unit/gp04a-image-pipeline.test.ts`, `tests/security/gp04a-media-security.test.ts`,
+`tests/integration/gp04a-media-delivery.test.ts`, `tests/e2e/gp04a-media-pipeline.spec.ts`.
+
+## GP-09 — Lead Capture & Forms · **Partial**
+
+**Exists:** `POST /api/inquiries` — Zod validation, honeypot (`website` → fake ref
+`RB-0000-0000`, no write), 5-per-10-min IP rate limit, single `transaction()`, unique
+`ref_code`, file attachments, bilingual error messages, mail after commit via
+`Promise.allSettled` so SMTP failure cannot lose or duplicate a lead. 49 tests pass.
+**Reusable:** all of it — this is the most mature module in the codebase.
+**Missing:** multiple form types; per-service/product inquiry forms; multi-step form;
+inline field validation; **attribution fields on submission (see GP-12)**.
+**DB changes:** see GP-12. **Dependencies:** GP-12 for attribution.
+**Priority:** P1 — Batch 5. **Acceptance:** existing guarantees preserved under test; new
+form types reuse the same validated insert path.
+
+## GP-10 — Lead CRM & Qualification · **Partial**
+
+**Exists:** `inquiries` with 3-value `status CHECK (pending, in_review, completed)`,
+free-text `admin_note`, admin list + detail, `ip_address`, `lang`, service snapshot
+(`service_title` survives service edits/deletes), indexes on status+created_at.
+**Reusable:** the table, both admin routes, the snapshot pattern.
+**Missing:** qualification score; lead source; assigned owner; follow-up due date and
+reminder; activity timeline; pipeline stages beyond 3; bulk actions; CSV export.
+**DB changes:** extend `inquiries` (score, owner_id, qualified_at, next_follow_up_at,
+lost_reason); new `lead_activities` table.
+**Dependencies:** GP-03, GP-12. **Priority:** P1 — Batch 5.
+**Acceptance:** every lead has an owner and a next action; no lead sits with no follow-up
+date past its SLA; pipeline counts reconcile with `inquiries`.
+
+## GP-11 — Visitor Intelligence · **Missing**
+
+**Exists:** nothing. `grep` confirms no visitor/event/session table.
+**DB changes:** new `visitor_sessions` (anonymous id, first_seen, last_seen, first-touch
+attribution, consent state) and `visitor_events` (session_id, type, path, payload, created_at).
+**Dependencies:** GP-12 attribution, GP-17 consent. **Priority:** P2 — Batch 6.
+**Acceptance:** anonymous id is cookie-based and carries no PII; events stop when consent is
+withheld; a lead can be joined to its session history.
+
+## GP-12 — Marketing Attribution · **Missing (highest business impact)**
+
+**Exists:** `src/lib/campaign.ts` only — allow-lists `utm_source`, `utm_medium`,
+`utm_campaign`, `utm_content`, `utm_term`, caps each at 150 chars, strips control
+characters, forwards them across navigation. Input hardening is already correct.
+**Missing:** **persistence.** `grep -ci utm db/schema.sql` → **0**. UTM values reach the page
+and are discarded at submission. No first-touch, no last-touch, no cookie, no report.
+**DB changes:** add to `inquiries` — `utm_source`, `utm_medium`, `utm_campaign`,
+`utm_content`, `utm_term`, `referrer`, `landing_path`, `first_touch_at`,
+`last_touch_source`, `visitor_session_id`. All nullable, additive, non-destructive.
+**Dependencies:** GP-09 form must forward the values; GP-11 for session-level first touch.
+**Priority:** **P1 — the single highest-value change in the release.** Small, contained,
+and it gates every revenue decision. Without it no campaign can be evaluated.
+**Acceptance:** a lead arriving from a tagged URL stores all five `utm_*` values plus
+referrer and landing path; the admin lead list can be filtered by campaign; a report shows
+leads per campaign for a date range.
+
+## GP-13 — Campaign & Tracking Integrations · **Missing**
+
+**Exists:** nothing. Verified absent from both source and live production HTML: `gtag`,
+`dataLayer`, `googletagmanager`, `fbq`.
+**DB changes:** `settings` entries for container/pixel ids; event-id column for dedup.
+**Dependencies:** GP-12 (nothing to attribute without it), GP-17 consent.
+**Priority:** P2 — Batch 6. **External approval required:** Meta Business, Google Ads.
+**Acceptance:** tags fire only after consent; server and browser conversion events share a
+deduplication id; no PII leaves the server unhashed.
+
+## GP-14 — Analytics & Business Intelligence · **Missing**
+
+**Exists:** nothing beyond raw `inquiries` rows and 3 public stat counters.
+**DB changes:** none initially — read models over GP-10/11/12 data; add materialized views
+only if query cost demands it.
+**Dependencies:** GP-10, GP-11, GP-12. **Priority:** P3 — Batch 7.
+**Acceptance:** dashboard shows leads, conversion rate and cost-free campaign performance
+for a selectable date range; every figure traceable to a row.
+
+## GP-15 — SEO Management · **Partial**
+
+**Exists:** `robots.ts` and `sitemap.ts` (verified live, correct absolute URLs and bn/en
+`hreflang` pairs); `X-Robots-Tag: noindex, nofollow` on `/admin`; legal pages indexable since
+FINAL-01; `src/lib/site-url.ts`.
+**Reusable:** both metadata routes.
+**Missing:** per-page editable title/description; Open Graph and Twitter cards; JSON-LD
+structured data; canonical control; slug-addressable detail pages to rank for.
+**DB changes:** SEO fields on each content table, or a `page_meta` table.
+**Dependencies:** GP-04, GP-18. **Priority:** P3 — Batch 7.
+**Acceptance:** every public URL has an editable unique title and description; valid
+Organization + Service JSON-LD; sitemap covers all published content.
+
+## GP-16 — Communication & Follow-up · **Partial**
+
+**Exists:** `src/lib/mail.ts` — mandatory STARTTLS (`requireTLS` in production unless 465),
+certificate verification, bounded timeouts, `disableFileAccess` / `disableUrlAccess`,
+`smtpConfigured()`, admin notification + client auto-reply templates, honest
+"no email sent" logging; `scripts/verify-smtp.mjs`.
+**Reusable:** the whole transport layer — security posture is already correct.
+**Missing:** SMTP credentials in production (**UNVERIFIED**); templates editable by the
+owner; follow-up sequences; WhatsApp/SMS; send log.
+**DB changes:** new `message_log` (lead_id, channel, template, status, sent_at).
+**Dependencies:** GP-10. **Priority:** P3 — Batch 7. **External:** mail provider credential.
+**Acceptance:** every lead triggers a logged notification; a failed send is visible in the
+panel, never silent.
+
+## GP-17 — Security & Privacy · **Partial**
+
+**Exists:** HMAC-signed sessions bound to the password hash; `httpOnly` / `sameSite=lax` /
+conditional `secure` cookie; `timingSafeEqual`; `SESSION_SECRET` minimum 32 chars; 5 security
+headers; honeypot; rate limits on login (30/IP, 8/email per 10 min) and inquiry (5/IP);
+upload allow-list; private R2 delivery behind admin auth; finalized bilingual privacy and
+terms pages.
+**Reusable:** all of it.
+**Missing (from GP-01 §3):** S1 default admin account; S2 seed `ADMIN_*` env vars; S3
+rotation confirmation; S4 zod advisory (needs zod 3→4 major); S5 `TRUSTED_CLIENT_IP_HEADER`
+confirmation; S6 shared rate-limit store; S7 HSTS + `script-src` CSP; admin role model;
+account disable flag; consent mechanism; audit log.
+**DB changes:** `admins` — add `disabled_at`, `role`; new `audit_log`; consent on
+`visitor_sessions`.
+**Dependencies:** GP-11 for consent. **Priority:** P1 for S1–S3 (owner), P3 for the rest.
+**Acceptance:** no default account; no plaintext admin password in any environment; rotation
+confirmed; HSTS present; consent recorded before any tag fires.
+
+## GP-18 — Blog & Content Marketing · **Missing**
+
+**Exists:** nothing.
+**Reusable:** GP-05 bilingual CRUD pattern; GP-08 media; `PolicyPage.tsx` as a long-form
+layout reference.
+**DB changes:** new `posts` (bilingual title/slug/excerpt/body, status, published_at,
+author_id, hero media, SEO fields) and `post_tags`.
+**Dependencies:** GP-03, GP-08, GP-15. **Priority:** P3 — Batch 7 or deferred past v1.0.
+**Acceptance:** draft/publish workflow; slug-addressable posts in both languages; included
+in sitemap; renders in both themes.
+
+---
+
+## Business OS mapping — suspended, not cancelled
+
+| Business OS area | GP module | Disposition |
+|---|---|---|
+| Architecture specification | GP-01 | Carried forward unchanged |
+| Database blueprint | GP-04 to GP-12 | GP-04's share realised (19 tables, 2 views); remainder deferred |
+| Module & entity register | GP master register | Superseded for v1.0 scope only |
+| Stage/batch roadmap | `GP-RELEASE-ROADMAP.md` | Suspended; GP batches take precedence |
+| Acceptance criteria register | per-module criteria above | Reused where modules overlap |
+| Open decisions register | GP-01 §8 | Still open; owner input required |
+| Engineering governance | all | **Unchanged and still binding** |
+
+Source documents preserved at `RB_REQUIREMENTS_BASELINE/`, `RB_DEVELOPMENT_BASELINE/`,
+`RB_PHASE_04_COMPREHENSIVE_GAP_ANALYSIS_REPORT_v3.md`, `RB_FINAL_01_REPORT.md`,
+`RB_FINAL_02_REPORT.md`. None deleted, moved or overwritten.

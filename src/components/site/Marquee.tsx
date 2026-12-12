@@ -3,7 +3,7 @@ import { MARQUEE_ITEMS } from '@/lib/i18n';
 /** A strip of the tools and methods the team works with, moving sideways. Pauses on hover. */
 export default function Marquee() {
   return (
-    <div className="marquee overflow-hidden py-12 sm:py-14">
+    <div className="marquee band-canvas overflow-hidden py-12 sm:py-14">
       <div className="marquee-track">
         {[0, 1].map((copy) => (
           <ul key={copy} aria-hidden={copy === 1 ? true : undefined} className="flex shrink-0 items-center">
