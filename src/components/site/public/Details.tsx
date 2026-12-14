@@ -4,6 +4,7 @@ import { formatPrice } from '@/lib/format';
 import { getDict, type Lang } from '@/lib/i18n';
 import type { CaseStudy, Product, Project, ProjectDetail } from '@/lib/content/types';
 import type { PublicService } from '@/lib/cms/resolve';
+import { inquiryHref, type IntentValue, type InterestKind } from '@/lib/crm/intents';
 
 /**
  * GP-04 — the detail pages.
@@ -59,6 +60,51 @@ function Prose({ title, body }: { title: string; body: string }) {
   );
 }
 
+/**
+ * GP-05 — the enquiry call to action on a detail page.
+ *
+ * One component for all four record kinds, because the only differences are the intent
+ * and the record it names. The link goes to the shared inquiry form with both carried in
+ * the query string, so the form can say what the request is about and the lead records it
+ * — rather than a visitor arriving at a blank "general consultation" and the owner having
+ * to guess which page they came from.
+ *
+ * The campaign string is threaded through unchanged. That is what keeps a paid click
+ * attributed across the hop from a product page to the form; dropping it here would make
+ * every detail-page conversion look like direct traffic.
+ */
+function EnquireCta({
+  lang,
+  intent,
+  kind,
+  id,
+  label,
+  campaign = '',
+  variant = 'primary',
+  className = 'mt-10',
+}: {
+  lang: Lang;
+  intent: IntentValue;
+  kind: InterestKind;
+  id: number;
+  label: string;
+  campaign?: string;
+  variant?: 'primary' | 'secondary';
+  className?: string;
+}) {
+  return (
+    <p className={className}>
+      <a
+        href={inquiryHref({ lang, intent, interest: { kind, id }, campaign })}
+        className={variant === 'primary' ? 'btn-primary' : 'btn-secondary'}
+        data-cta-intent={intent}
+      >
+        {label}
+      </a>
+    </p>
+  );
+}
+
 function BackLink({ href, label }: { href: string; label: string }) {
   return (
     <p className="mt-12">
@@ -69,7 +115,15 @@ function BackLink({ href, label }: { href: string; label: string }) {
   );
 }
 
-export function ProductDetail({ lang, product }: { lang: Lang; product: Product }) {
+export function ProductDetail({
+  lang,
+  product,
+  campaign = '',
+}: {
+  lang: Lang;
+  product: Product;
+  campaign?: string;
+}) {
   const t = getDict(lang).business;
   const prefix = lang === 'en' ? '/en' : '';
 
@@ -109,6 +163,30 @@ export function ProductDetail({ lang, product }: { lang: Lang; product: Product 
               </section>
             ) : null}
             <CtaRow ctas={product.ctas} className="mt-10" />
+            {/* Two different requests, so two different intents: asking about the
+                product and asking to be shown it are not the same conversation, and the
+                lead records which one arrived. */}
+            <div className="mt-10 flex flex-wrap items-center gap-3">
+              <EnquireCta
+                lang={lang}
+                intent="product-inquiry"
+                kind="product"
+                id={product.id}
+                label={lang === 'bn' ? 'এই প্রোডাক্ট সম্পর্কে জানতে চাই' : 'Ask about this product'}
+                campaign={campaign}
+                className=""
+              />
+              <EnquireCta
+                lang={lang}
+                intent="product-demo"
+                kind="product"
+                id={product.id}
+                label={lang === 'bn' ? 'ডেমো দেখতে চাই' : 'Request a demonstration'}
+                campaign={campaign}
+                variant="secondary"
+                className=""
+              />
+            </div>
             <BackLink href={`${prefix}/products`} label={t.products.viewAll} />
           </div>
 
@@ -135,7 +213,15 @@ export function ProductDetail({ lang, product }: { lang: Lang; product: Product 
   );
 }
 
-export function ProjectDetailView({ lang, project }: { lang: Lang; project: ProjectDetail }) {
+export function ProjectDetailView({
+  lang,
+  project,
+  campaign = '',
+}: {
+  lang: Lang;
+  project: ProjectDetail;
+  campaign?: string;
+}) {
   const t = getDict(lang).business;
   const prefix = lang === 'en' ? '/en' : '';
 
@@ -192,6 +278,14 @@ export function ProjectDetailView({ lang, project }: { lang: Lang; project: Proj
                 </a>
               </p>
             ) : null}
+            <EnquireCta
+              lang={lang}
+              intent="similar-project"
+              kind="project"
+              id={project.id}
+              label={getDict(lang).business.projects.similar}
+              campaign={campaign}
+            />
             <BackLink href={`${prefix}/projects`} label={t.projects.viewAll} />
           </div>
 
@@ -232,12 +326,14 @@ export function CaseStudyDetail({
   summary,
   evidenceNote,
   project,
+  campaign = '',
 }: {
   lang: Lang;
   caseStudy: CaseStudy;
   summary: string;
   evidenceNote: string;
   project: Project | null;
+  campaign?: string;
 }) {
   const t = getDict(lang).business;
   const prefix = lang === 'en' ? '/en' : '';
@@ -277,6 +373,14 @@ export function CaseStudyDetail({
                 </a>
               </section>
             ) : null}
+            <EnquireCta
+              lang={lang}
+              intent="project-discussion"
+              kind="case_study"
+              id={caseStudy.id}
+              label={lang === 'bn' ? 'এরকম কাজ নিয়ে আলোচনা করুন' : 'Discuss work like this'}
+              campaign={campaign}
+            />
             <BackLink href={`${prefix}/case-studies`} label={t.caseStudies.title} />
           </div>
 
@@ -294,7 +398,15 @@ export function CaseStudyDetail({
   );
 }
 
-export function ServiceDetail({ lang, service }: { lang: Lang; service: PublicService }) {
+export function ServiceDetail({
+  lang,
+  service,
+  campaign = '',
+}: {
+  lang: Lang;
+  service: PublicService;
+  campaign?: string;
+}) {
   const t = getDict(lang);
   const prefix = lang === 'en' ? '/en' : '';
 
@@ -331,13 +443,18 @@ export function ServiceDetail({ lang, service }: { lang: Lang; service: PublicSe
               </section>
             ) : null}
             <CtaRow ctas={service.cta ? [service.cta] : []} className="mt-10" />
-            {!service.cta ? (
-              <p className="mt-10">
-                <a href={`${prefix}/#inquiry`} className="btn-primary">
-                  {t.business.pages.talkToUs}
-                </a>
-              </p>
-            ) : null}
+            {/* The owner's own button, where they have set one, plus the service enquiry.
+                Previously this link went to a bare "#inquiry" on the homepage, so the
+                lead arrived with no idea which service had been read. */}
+            <EnquireCta
+              lang={lang}
+              intent="service-inquiry"
+              kind="service"
+              id={service.id}
+              label={t.business.pages.talkToUs}
+              campaign={campaign}
+              variant={service.cta ? 'secondary' : 'primary'}
+            />
             <BackLink href={`${prefix}/services`} label={t.business.pages.services.title} />
           </div>
           <aside className="min-w-0">

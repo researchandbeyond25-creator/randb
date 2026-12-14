@@ -525,6 +525,17 @@ The owner approved deletion (GP-05 DECISION-01). Carried out at the start of GP-
 
 **FIX-06 is closed.** All six GP-04A fixes are now complete.
 
+> **One further row appeared afterwards, and was removed.** GP-05's final database
+> verification found id 34, `ZZ GP-03 test — mxm8ohlg`, inactive, created 13 December 2026 at
+> 19:31 by this same CRUD spec, which a flaky run left behind — the run is recorded as flaky
+> in GP-05's first full Playwright pass. It was synthetic, explicitly labelled, inactive and
+> never public, and was removed on the same guards (id, marker, inactive), with the exact row
+> backed up outside the repository first. **Six legitimate FAQs remain, all active.**
+>
+> The lesson is not that the cleanup is broken but that an *aborted* run can still leak a
+> labelled row, and that the spec's closing cleanup assertion is what catches it.
+> See `GP-05-IMPLEMENTATION-REPORT.md` §3.
+
 ---
 
 ## 11. Documentation updated

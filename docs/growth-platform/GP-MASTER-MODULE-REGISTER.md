@@ -1,6 +1,6 @@
 # GP Master Module Register
 
-**Release:** Campaign Ready Release v1.0 · **Baseline:** `6cca45f` · **Updated:** 2026-12-12
+**Release:** Campaign Ready Release v1.0 · **Baseline:** `6cca45f` · **Updated:** 2026-12-14
 
 Maps the 18 Growth Platform modules against code that exists today and against the
 **suspended** Business OS plan. Status values: **Implemented** · **Partial** · **Missing**.
@@ -32,6 +32,15 @@ Maps the 18 Growth Platform modules against code that exists today and against t
 > publication-isolation defect in media replacement was found and corrected. See
 > `GP-04A-HARDENING-REPORT.md`.
 
+> **Updated 2026-12-14 (GP-05).** The CRM is built. GP-05 delivered **GP-09** (lead capture
+> and forms), **GP-10** (lead CRM and qualification) and the lead-level half of **GP-12**
+> (marketing attribution), on one pipeline: migration `0004` extends `inquiries` rather than
+> adding a competing `leads` table, and `inquiries.status` becomes a projection of the new
+> `stage`. Those three entries record what was built and where. Session-level attribution,
+> visitor intelligence and every advertising-platform integration remain deferred, and the
+> figures that would need them are shown as unavailable rather than estimated. See
+> `GP-05-IMPLEMENTATION-REPORT.md`.
+
 ---
 
 ## Status summary
@@ -42,8 +51,9 @@ Maps the 18 Growth Platform modules against code that exists today and against t
 | Partial | 5 |
 | Missing | 10 |
 
-Database tables today: **28** — 7 at the GP-01 baseline, plus 19 from migration `0001`,
-plus `schema_migrations` from the runner, plus `process_steps` from `0002`. The counts in
+Database tables today: **32** — 7 at the GP-01 baseline, plus 19 from migration `0001`,
+plus `schema_migrations` from the runner, plus `process_steps` from `0002`, plus four from
+`0004` (`lead_activities`, `lead_tasks`, `lead_attribution`, `lead_notifications`). The counts in
 the table above are unchanged from the GP-01 baseline assessment and are not re-scored
 here. Estimated new tables for the full register: **22–24** — the
 original 9–11 plus 13 for the business content entities (product, project, case study,
@@ -231,32 +241,47 @@ addressable — including every rendition width.
 `tests/unit/gp04a-image-pipeline.test.ts`, `tests/security/gp04a-media-security.test.ts`,
 `tests/integration/gp04a-media-delivery.test.ts`, `tests/e2e/gp04a-media-pipeline.spec.ts`.
 
-## GP-09 — Lead Capture & Forms · **Partial**
+## GP-09 — Lead Capture & Forms · **Implemented in GP-05**
 
 **Exists:** `POST /api/inquiries` — Zod validation, honeypot (`website` → fake ref
 `RB-0000-0000`, no write), 5-per-10-min IP rate limit, single `transaction()`, unique
 `ref_code`, file attachments, bilingual error messages, mail after commit via
-`Promise.allSettled` so SMTP failure cannot lose or duplicate a lead. 49 tests pass.
-**Reusable:** all of it — this is the most mature module in the codebase.
-**Missing:** multiple form types; per-service/product inquiry forms; multi-step form;
-inline field validation; **attribution fields on submission (see GP-12)**.
-**DB changes:** see GP-12. **Dependencies:** GP-12 for attribution.
-**Priority:** P1 — Batch 5. **Acceptance:** existing guarantees preserved under test; new
-form types reuse the same validated insert path.
+`Promise.allSettled` so SMTP failure cannot lose or duplicate a lead.
+**Delivered by GP-05:** eight conversion intents (`src/lib/crm/intents.ts`); contextual
+preselection from every service, product, project and case-study detail page, the homepage
+sections and the existing consultation CTA, all through **one** form; server-side validation
+of the claimed record reference, which resolves only published records and drops an
+unresolvable one rather than rejecting the enquiry; progressive disclosure of the budget and
+timeline fields by intent; attribution persisted (see GP-12).
+**Preserved unchanged:** every guarantee above, plus the reference-code behaviour and the
+"saved independently of email" rule.
+**Still out of scope:** multi-step forms; public customer uploads (deliberately disabled).
+**DB changes:** migration `0004` — see GP-10 and `GP-05-CRM-DATA-MODEL.md`.
+**Evidence:** `tests/e2e/gp05-crm-workflow.spec.ts`, `tests/unit/gp05-crm-core.test.ts`,
+`GP-05-IMPLEMENTATION-REPORT.md`.
 
-## GP-10 — Lead CRM & Qualification · **Partial**
+## GP-10 — Lead CRM & Qualification · **Implemented in GP-05**
 
-**Exists:** `inquiries` with 3-value `status CHECK (pending, in_review, completed)`,
-free-text `admin_note`, admin list + detail, `ip_address`, `lang`, service snapshot
-(`service_title` survives service edits/deletes), indexes on status+created_at.
-**Reusable:** the table, both admin routes, the snapshot pattern.
-**Missing:** qualification score; lead source; assigned owner; follow-up due date and
-reminder; activity timeline; pipeline stages beyond 3; bulk actions; CSV export.
-**DB changes:** extend `inquiries` (score, owner_id, qualified_at, next_follow_up_at,
-lost_reason); new `lead_activities` table.
-**Dependencies:** GP-03, GP-12. **Priority:** P1 — Batch 5.
-**Acceptance:** every lead has an owner and a next action; no lead sits with no follow-up
-date past its SLA; pipeline counts reconcile with `inquiries`.
+**Exists after GP-05:** one pipeline, on `inquiries`. Eleven-stage lifecycle with centralized
+transition validation (`src/lib/crm/lifecycle.ts`); non-linear moves and controlled reopening;
+mandatory reasons for on-hold, lost and disqualified; ownership with history; a deterministic
+seven-criterion qualification score with published weights, a breakdown, bands and a
+reason-bearing override; follow-up tasks with overdue/today/week views in `Asia/Dhaka`; an
+append-only activity timeline with system and hand-written events distinguished; notification
+delivery records; a lead list with ten server-side filters and pagination; a bounded pipeline
+board; and CRM metrics with written definitions.
+**DB changes delivered:** migration `0004-lead-management` — 23 columns on `inquiries`, plus
+`lead_activities`, `lead_tasks`, `lead_attribution` and `lead_notifications`.
+`status` is retained as a projection of `stage`, written in one place.
+**Not implemented, by instruction:** bulk actions, CSV export, AI or predictive scoring,
+scheduled outbound reminders (no background job runner exists), per-record access isolation
+(assignment records responsibility only — RBAC is GP-17).
+**Dependencies met:** GP-03 design system reused throughout; GP-12 attribution delivered
+alongside. **Acceptance:** pipeline counts reconcile with `inquiries` because they are the
+same rows; every lead can carry an owner and a next action; nothing claims an outcome that
+was not recorded.
+**Evidence:** `GP-05-IMPLEMENTATION-REPORT.md`, `GP-05-CRM-DATA-MODEL.md`,
+`GP-05-LEAD-LIFECYCLE-AND-QUALIFICATION.md`, `GP-05-CRM-USER-GUIDE.md`.
 
 ## GP-11 — Visitor Intelligence · **Missing**
 
@@ -267,22 +292,30 @@ attribution, consent state) and `visitor_events` (session_id, type, path, payloa
 **Acceptance:** anonymous id is cookie-based and carries no PII; events stop when consent is
 withheld; a lead can be joined to its session history.
 
-## GP-12 — Marketing Attribution · **Missing (highest business impact)**
+## GP-12 — Marketing Attribution · **Lead-level attribution implemented in GP-05**
 
-**Exists:** `src/lib/campaign.ts` only — allow-lists `utm_source`, `utm_medium`,
-`utm_campaign`, `utm_content`, `utm_term`, caps each at 150 chars, strips control
-characters, forwards them across navigation. Input hardening is already correct.
-**Missing:** **persistence.** `grep -ci utm db/schema.sql` → **0**. UTM values reach the page
-and are discarded at submission. No first-touch, no last-touch, no cookie, no report.
-**DB changes:** add to `inquiries` — `utm_source`, `utm_medium`, `utm_campaign`,
-`utm_content`, `utm_term`, `referrer`, `landing_path`, `first_touch_at`,
-`last_touch_source`, `visitor_session_id`. All nullable, additive, non-destructive.
-**Dependencies:** GP-09 form must forward the values; GP-11 for session-level first touch.
-**Priority:** **P1 — the single highest-value change in the release.** Small, contained,
-and it gates every revenue decision. Without it no campaign can be evaluated.
-**Acceptance:** a lead arriving from a tagged URL stores all five `utm_*` values plus
-referrer and landing path; the admin lead list can be filtered by campaign; a report shows
-leads per campaign for a date range.
+**Was:** `src/lib/campaign.ts` carried the five UTM values across navigation and discarded
+them at submission. `grep -ci utm db/schema.sql` → 0.
+**Delivered by GP-05:** persistence. `lead_attribution` stores the five UTM values, the
+referring **host**, the landing path, the submit path and a `provenance` classification, one
+row per lead, written at capture. A known value is never overwritten with an empty one, so a
+campaign survives internal navigation, a language switch and the hop into the form. The lead
+list filters by campaign, and `/admin/marketing/attribution` and
+`/admin/marketing/campaigns` report coverage, provenance, source mix and leads per campaign
+for a chosen period.
+**The distinction that was the point:** `unknown` (nothing captured — every pre-GP-05 lead)
+is never reported as `direct`. Zero-denominator rates render as "no leads in this period",
+not 0%.
+**Deliberately deferred to a later batch:** session-level first touch, cross-session
+stitching, click IDs, any cookie or anonymous visitor identifier, and any consent-gated
+tracking — all of which need GP-11 and the GP-17 consent infrastructure that does not exist.
+No visitor id, no fingerprint, no third-party tag was added. Visitor-based conversion rate,
+ad spend, impressions, clicks, cost per acquisition, ROAS and revenue are shown as
+unavailable, with the reason, rather than estimated.
+**DB changes delivered:** `lead_attribution` plus `inquiries.source` / `source_detail` in
+migration `0004`. Nothing was added to `inquiries` for session identity.
+**Evidence:** `GP-05-CAMPAIGN-ATTRIBUTION-SPEC.md`, `tests/unit/gp05-crm-core.test.ts`,
+`tests/e2e/gp05-crm-workflow.spec.ts`.
 
 ## GP-13 — Campaign & Tracking Integrations · **Missing**
 

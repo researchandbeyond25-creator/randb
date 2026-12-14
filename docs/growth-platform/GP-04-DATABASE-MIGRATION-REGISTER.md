@@ -6,8 +6,9 @@ Every schema change GP-04 made, what it did, and how it was verified.
 reached as the application role `rb_user`. No production database was contacted, read or
 written at any point in GP-04 or GP-04A.
 
-**Last updated:** 12 December 2026, by GP-04A-R. Three migrations are now applied, and
-the restore gate that §5 previously left open is closed — see §5.
+**Last updated:** 14 December 2026, by GP-05. **Four** migrations are now applied — see §2C
+for `0004-lead-management` — and the restore gate that §5 previously left open is closed,
+see §5. The expected table count is now **32**, not 28.
 
 ---
 
@@ -34,15 +35,16 @@ $ npm run db:migrate
 ✔ Database is up to date.
 ```
 
-`schema_migrations` holds three rows:
+`schema_migrations` holds four rows:
 
 | Version | Name | Checksum | Applied |
 | --- | --- | --- | --- |
 | `0001` | `cms-foundation` | `327b7d96dbe598b8` | 2026-12-11 |
-| `0002` | `process-steps` | `ca03f8fd310f688a` | 2026-12-12 |
+| `0002` | `process-steps` | `ca03f8fd310f688a` | 2026-12-11 |
 | `0003` | `media-derivatives` | `c757c181c736b000` | 2026-12-12 |
+| `0004` | `lead-management` | `6fb6eed436f06fe4` | 2026-12-12 |
 
-All three were re-run after being applied: "No pending migrations", no checksum drift.
+All four were re-run after being applied: "No pending migrations", no checksum drift.
 
 ---
 
@@ -174,6 +176,83 @@ work, no checksum drift.
 
 ---
 
+## 2C. Migration 0004 — `lead-management`
+
+**GP-05. Additive only.** The largest migration since 0001, and the first to extend
+`inquiries`. Full detail — every column, constraint, index and design decision — is in
+`GP-05-CRM-DATA-MODEL.md`; this section records it as a migration.
+
+| Object | Count | Detail |
+| --- | --- | --- |
+| New columns on `inquiries` | 23 | Lifecycle (7), ownership and priority (3), qualification (6), what the lead is about (4), source (2), follow-up (1) |
+| New `CHECK` constraints on `inquiries` | 9 | Stage, priority, intent, interest pairing, source, score range, score source, override-needs-a-reason, qualification-is-an-object |
+| New indexes on `inquiries` | 6 | Stage, assigned, unassigned, follow-up date, source, interest |
+| New tables | 4 | `lead_activities`, `lead_tasks`, `lead_attribution`, `lead_notifications` |
+| New indexes on those tables | 8 | Including two unique ones that enforce "at most once" |
+| Backfill statements | 3 | §2C.2 |
+
+Nothing is dropped, renamed, truncated or reseeded. Every statement is `IF NOT EXISTS` /
+`DROP CONSTRAINT IF EXISTS` first, so the file is safe to re-run.
+
+### 2C.1 Why `inquiries` was extended rather than a `leads` table added
+
+The brief forbids maintaining competing Inquiry and Lead pipelines. A second table would
+have meant a join on every public submission, an orphan risk on every delete, and two
+records that could disagree about the same customer. The reference code, the customer's
+own words, the attachments and the GP-01–GP-04A protections already live on `inquiries`.
+
+`inquiries.status` is kept and is now written **only** as a projection of `stage`, by
+`legacyStatusFor()` in `src/lib/crm/lifecycle.ts`, in the same statement as the stage. To
+make that true rather than aspirational, the one server action that could write `status`
+on its own — `updateInquiry` — was removed.
+
+### 2C.2 What it wrote to existing rows
+
+1. **`stage` from `status`**, only where `stage_changed_at IS NULL AND stage = 'new'`:
+   `pending → new`, `in_review → qualifying`, `completed → closed_unspecified`.
+   `closed_unspecified` claims neither a win nor a loss, because the old schema could not
+   express the difference. It is not selectable in the UI.
+2. **One `lead_attribution` row per inquiry, `provenance = 'unknown'`**, `captured_at` =
+   the inquiry's `created_at`. Not `'direct'`: these leads arrived before the website
+   captured attribution, and the two are different claims.
+3. **One `inquiry_received` activity per inquiry**, dated `created_at`, plus a **copy** of
+   any non-empty `admin_note` as a hand-written `note_added` activity. The `admin_note`
+   column is left in place — a copy is additive, a move is not.
+
+**No qualification, attribution or conversion was inferred for any existing row.**
+`converted_at`, `qualified_at` and `first_contacted_at` are `NULL` on every pre-GP-05 lead,
+because those dates were never recorded and an invented one would corrupt every metric
+built on it.
+
+### 2C.3 Verification
+
+Applied 2026-12-12 17:17:34 against a pre-migration backup taken the same session, then
+re-run: no pending work, no checksum drift.
+
+Independently verified in a **throwaway schema** (`zz_gp05_verify_<random>`, reached with
+`?options=-c search_path=…`, dropped with `CASCADE` afterwards) into which the baseline and
+all four migrations were applied from empty: **26 of 26 checks passed**, including that the
+real local data was untouched (`public.inquiries` 2 → 2, no synthetic rows left). A separate
+database was not used because the application role deliberately has no `CREATEDB` right.
+The check list is in `GP-05-CRM-DATA-MODEL.md` §8.
+
+### 2C.4 Local state after 0004
+
+| | Before | After |
+| --- | --- | --- |
+| Tables | 28 | **32** |
+| Views | 2 | 2 |
+| `inquiries` rows | 2 | 2 — unchanged, both now carry a stage |
+| `lead_attribution` rows | — | 2, both `unknown` |
+| `lead_activities` rows | — | 2, both `inquiry_received`, backfilled |
+| `lead_tasks`, `lead_notifications` | — | 0 |
+
+`EXPECTED_TABLES` in `scripts/db-verify-restore.mjs` was raised from 28 to 32 to match.
+Running the verifier against a dump taken **before** 0004 will therefore report
+`expected 32, found 28` — which is the check working.
+
+---
+
 ## 3. Data the migration wrote to existing rows
 
 Two backfills, both additive, both necessary for existing content to keep working:
@@ -202,10 +281,14 @@ Counts taken after all GP-04 and GP-04A work, verification runs and test-data re
 | --- | --- | --- |
 | `services` | 4 | The owner's own services, unchanged |
 | `testimonials` | 4 | Unchanged |
-| `faqs` | 6 | The owner's six, unchanged (`created_at = updated_at` on every row). Two inactive test-residue rows were deleted 12 Dec 2026 under owner authorisation — `GP-04A-HARDENING-REPORT.md` §10 |
+| `faqs` | 6 | The owner's six, unchanged (`created_at = updated_at` on every row). Two inactive test-residue rows were deleted 12 Dec 2026 under owner authorisation — `GP-04A-HARDENING-REPORT.md` §10 — and a third, id 34, left behind by a flaky run of the same GP-03 CRUD spec on 13 Dec, was removed during GP-05's final verification on the same marker-guarded basis — `GP-05-IMPLEMENTATION-REPORT.md` §3 |
 | `process_steps` | 4 | Seeded by migration 0002 from the previous hard-coded wording, verbatim |
-| `inquiries` | 2 | Unchanged; no inquiry was read, edited or deleted |
+| `inquiries` | 2 | Unchanged through GP-04, GP-04A and GP-05. No inquiry was edited or deleted; GP-05 added columns and a stage to each, and read them to verify the mapping |
 | `admins` | 1 | Unchanged; the existing credentials were used, never printed |
+| `lead_activities` | 2 | Created by migration 0004's backfill — one `inquiry_received` per inquiry |
+| `lead_attribution` | 2 | Created by migration 0004's backfill — one row per inquiry, `provenance = 'unknown'` |
+| `lead_tasks` | 0 | Awaiting owner use |
+| `lead_notifications` | 0 | Awaiting a submission with SMTP configured |
 | `products` | 0 | Awaiting owner content |
 | `projects` | 0 | Awaiting owner content |
 | `case_studies` | 0 | Awaiting owner content |

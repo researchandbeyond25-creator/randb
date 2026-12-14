@@ -1,4 +1,4 @@
-import { expect, test, type Browser } from '@playwright/test';
+﻿import { expect, test, type Browser } from '@playwright/test';
 import { captureProjectOnly, isCaptureProject } from './helpers/project';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,8 +32,9 @@ type Shot = { name: string; url: string; customer?: boolean; devOnly?: boolean }
 
 const SHOTS: Shot[] = [
   { name: 'dashboard', url: '/admin' },
-  { name: 'inquiries', url: '/admin/inquiries', customer: true },
-  { name: 'inquiry-detail', url: '/admin/inquiries/FIRST', customer: true },
+  // GP-05: /admin/inquiries now forwards to the CRM, so the captures follow the screens.
+  { name: 'leads', url: '/admin/leads', customer: true },
+  { name: 'lead-detail', url: '/admin/leads/FIRST', customer: true },
   { name: 'services', url: '/admin/services' },
   { name: 'service-edit', url: '/admin/services/new' },
   { name: 'testimonials', url: '/admin/testimonials' },
@@ -116,9 +117,9 @@ for (const theme of ['light', 'dark'] as const) {
       const page = await context.newPage();
 
       // The detail shot needs a real record; skip it when the table is empty.
-      await page.goto('/admin/inquiries', { waitUntil: 'load' });
+      await page.goto('/admin/leads', { waitUntil: 'load' });
       const firstInquiryHref = await page
-        .locator('a[href^="/admin/inquiries/"]')
+        .locator('a[href^="/admin/leads/"]:not([href*="pipeline"]):not([href*="qualification"]):not([href*="follow-ups"])')
         .first()
         .getAttribute('href')
         .catch(() => null);
@@ -160,7 +161,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 test('admin routes stay protected when signed out', async ({ page }) => {
-  for (const url of ['/admin', '/admin/inquiries', '/admin/services', '/admin/settings']) {
+  for (const url of ['/admin', '/admin/leads', '/admin/leads/follow-ups', '/admin/services', '/admin/settings']) {
     const res = await page.goto(url, { waitUntil: 'domcontentloaded' });
     expect(res?.status(), `${url} must not 500`).toBeLessThan(500);
     expect(page.url(), `${url} must redirect to login when signed out`).toContain('/admin/login');

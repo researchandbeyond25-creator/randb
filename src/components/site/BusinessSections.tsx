@@ -1,6 +1,7 @@
-import type { Lang } from '@/lib/i18n';
+﻿import type { Lang } from '@/lib/i18n';
 import type { BusinessContent, SectionKey } from '@/lib/content/types';
 import type { SectionPresentation } from './presentation';
+import type { Conversion } from '@/lib/crm/capture';
 import type { LandingData } from '@/lib/types';
 import About from './About';
 import Faq from './Faq';
@@ -43,6 +44,8 @@ export type SectionRenderProps = {
   landing: LandingData;
   business: BusinessContent;
   campaign: string;
+  /** GP-05: the conversion context the page was opened with, for the inquiry form. */
+  conversion?: Conversion;
   whatsappUrl: string;
   whatsappAvailable: boolean;
   telegramAvailable: boolean;
@@ -104,6 +107,7 @@ export function renderSection(
           services={landing.services}
           whatsappUrl={p.whatsappUrl}
           campaign={p.campaign}
+          conversion={p.conversion}
           maxUploadMb={0}
           whatsappAvailable={p.whatsappAvailable}
           telegramAvailable={p.telegramAvailable}
@@ -119,3 +123,4 @@ export function renderSection(
       return null;
   }
 }
+

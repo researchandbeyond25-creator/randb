@@ -79,6 +79,11 @@ export async function maskCustomerData(page: Page) {
     // A phone number is a run of 10 or more digits once separators are stripped. The
     // date-shape guard keeps "2026-12-11 14" — the head of a formatted timestamp —
     // from being mistaken for one, since timestamps are layout evidence worth keeping.
+    //
+    // The separator class is spaces and tabs, not `\s`: a line break is not part of a
+    // phone number. `innerText` joins adjacent elements with one, so `\s` made a
+    // reference code sitting above a count — "2611-0001" then "26" — read as a ten-digit
+    // run that is neither a phone number nor one value.
     const isPhone = (m: string) => !/^\d{4}-\d{2}-\d{2}/.test(m) && m.replace(/\D/g, '').length >= 10;
 
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -88,7 +93,7 @@ export async function maskCustomerData(page: Page) {
       if (!text.trim()) continue;
       const next = text
         .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, 'masked@example.com')
-        .replace(/\+?\d[\d\s-]{8,}\d/g, (m) => (isPhone(m) ? '+880 1XXXXXXXXX' : m));
+        .replace(/\+?\d[\d \t-]{8,}\d/g, (m) => (isPhone(m) ? '+880 1XXXXXXXXX' : m));
       if (next !== text) edits.push([node as Text, next]);
     }
     for (const [node, value] of edits) node.nodeValue = value;
@@ -107,7 +112,8 @@ export async function assertNoCustomerData(page: Page) {
     for (const m of text.matchAll(/[\w.+-]+@[\w-]+\.[\w.-]+/g)) {
       if (m[0] !== 'masked@example.com') leaks.push(m[0]);
     }
-    for (const m of text.matchAll(/\+?\d[\d\s-]{8,}\d/g)) {
+    // Spaces and tabs only, never a line break: see the note in maskCustomerData.
+    for (const m of text.matchAll(/\+?\d[\d \t-]{8,}\d/g)) {
       if (/^\d{4}-\d{2}-\d{2}/.test(m[0]) || m[0].replace(/\D/g, '').length < 10) continue;
       if (!m[0].includes('XXXX')) leaks.push(m[0]);
     }

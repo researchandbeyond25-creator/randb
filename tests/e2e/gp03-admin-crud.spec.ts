@@ -201,42 +201,77 @@ test('required-field validation still blocks an empty save', async ({ browser, b
   await close();
 });
 
-test('inquiry status and note save from the redesigned detail panel', async ({ browser, baseURL }) => {
+/**
+ * GP-05 replaced the project-request detail panel with the lead workspace, so what this
+ * test covers moved with it: the status dropdown became a pipeline stage change that
+ * records itself in the lead's history, and the single internal note became a note on that
+ * history. Both still have to survive a round trip, which is what is checked here.
+ */
+test('a stage change and a note save from the lead workspace', async ({ browser, baseURL }) => {
   test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, 'ADMIN_EMAIL / ADMIN_PASSWORD not set');
 
   const record = await createTestInquiry();
   try {
     const { page, close } = await openPanel(browser, baseURL);
-    const url = `/admin/inquiries/${record.id}`;
+    const url = `/admin/leads/${record.id}`;
 
     await page.goto(url, { waitUntil: 'load' });
-    await expect(page.getByRole('heading', { name: `Request ${record.refCode}` })).toBeVisible();
-    await expect(page.locator('#status')).toHaveValue('pending');
-    await expect(page.locator('#admin_note')).toHaveValue('');
+    await expect(page.getByRole('heading', { name: record.refCode })).toBeVisible();
+    // A freshly received lead starts at New with no score, which is the state the
+    // qualification work depends on.
+    await expect(page.getByText('New inquiry').first()).toBeVisible();
+    await expect(page.getByText('Not assessed').first()).toBeVisible();
+
+    await page.selectOption('#stage', 'contacted');
+    await Promise.all([
+      page.waitForURL(/saved=/, { timeout: 15_000 }),
+      page.getByRole('button', { name: 'Change stage' }).click(),
+    ]);
+    await expect(page.getByText('Moved to Contacted')).toBeVisible();
+
+    // The move is in the history, which is the record the owner consults later.
+    await expect(page.getByText('Stage changed').first()).toBeVisible();
+    await expect(page.getByText('New inquiry → Contacted').first()).toBeVisible();
 
     const marker = `Round-trip note ${Date.now()}`;
-    await page.fill('#admin_note', marker);
-    await page.selectOption('#status', 'in_review');
-    // Assert the form holds what we think before submitting it, so a fill that did not
-    // land is reported here rather than as a confusing mismatch after the round trip.
-    await expect(page.locator('#admin_note')).toHaveValue(marker);
-
+    await page.fill('#note', marker);
     await Promise.all([
-      page.waitForURL(/saved=1/, { timeout: 15_000 }),
-      page.getByRole('button', { name: 'Save changes' }).click(),
+      page.waitForURL(/saved=/, { timeout: 15_000 }),
+      page.getByRole('button', { name: 'Add to the history' }).click(),
     ]);
-    await expect(page.getByText('Changes saved.')).toBeVisible();
+    // .first() because the banner and the new timeline entry both say this.
+    await expect(page.getByText('Note added').first()).toBeVisible();
 
     await page.goto(url, { waitUntil: 'load' });
-    await expect(page.locator('#admin_note')).toHaveValue(marker);
-    await expect(page.locator('#status')).toHaveValue('in_review');
+    await expect(page.getByText(marker)).toBeVisible();
+    // Written by a person, so the timeline says so rather than presenting it as something
+    // the system observed.
+    await expect(page.getByText('recorded by hand').first()).toBeVisible();
 
-    // The list reflects the new status, which is what the owner actually looks at.
+    // The list reflects the new stage, which is what the owner actually looks at.
     // .first() because the table and the small-screen card layout are both in the DOM;
     // CSS decides which is shown.
-    await page.goto('/admin/inquiries?status=in_review', { waitUntil: 'load' });
+    await page.goto('/admin/leads?stage=contacted', { waitUntil: 'load' });
     await expect(page.getByText(record.refCode).first()).toBeVisible();
 
+    await close();
+  } finally {
+    await deleteTestInquiry(record.id);
+  }
+});
+
+test('the old project-request URLs still land on the right lead', async ({ browser, baseURL }) => {
+  test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, 'ADMIN_EMAIL / ADMIN_PASSWORD not set');
+
+  const record = await createTestInquiry();
+  try {
+    const { page, close } = await openPanel(browser, baseURL);
+    await page.goto(`/admin/inquiries/${record.id}`, { waitUntil: 'load' });
+    await expect(page).toHaveURL(new RegExp(`/admin/leads/${record.id}`));
+    await expect(page.getByRole('heading', { name: record.refCode })).toBeVisible();
+
+    await page.goto('/admin/inquiries?status=pending', { waitUntil: 'load' });
+    await expect(page).toHaveURL(/\/admin\/leads\?stage=new/);
     await close();
   } finally {
     await deleteTestInquiry(record.id);
@@ -246,7 +281,7 @@ test('inquiry status and note save from the redesigned detail panel', async ({ b
 test('the synthetic test inquiry is gone once the suite finishes', async ({ browser, baseURL }) => {
   test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, 'ADMIN_EMAIL / ADMIN_PASSWORD not set');
   const { page, close } = await openPanel(browser, baseURL);
-  await page.goto('/admin/inquiries?q=ZZTEST', { waitUntil: 'load' });
-  await expect(page.getByText('No requests match this view')).toBeVisible();
+  await page.goto('/admin/leads?q=ZZTEST', { waitUntil: 'load' });
+  await expect(page.getByText('No leads match this view')).toBeVisible();
   await close();
 });

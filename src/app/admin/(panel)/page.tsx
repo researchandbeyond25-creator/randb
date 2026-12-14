@@ -1,38 +1,34 @@
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
-import { formatDateTime } from '@/lib/format';
-import { BUDGET_RANGES, labelOf } from '@/lib/options';
+import { formatDate, formatDateTime } from '@/lib/format';
 import { MetricCard } from '@/components/admin/kit/MetricCard';
 import { EmptyState } from '@/components/admin/kit/feedback';
-import { PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
-import { StatusPill, VisibilityPill } from '@/components/admin/kit/status';
+import { LinkButton, PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
+import { Pill, VisibilityPill } from '@/components/admin/kit/status';
+import { PriorityPill, ScoreBadge, SourcePill, StagePill } from '@/components/admin/crm/pills';
 import { IconChart } from '@/components/admin/icons';
+import { METRIC_DEFINITIONS, rate, snapshot } from '@/lib/crm/metrics';
+import { listLeads } from '@/lib/crm/leads';
+import { listTasks, taskCounts } from '@/lib/crm/tasks';
 
 /**
- * GP-03 — the Business Growth Command Center.
+ * GP-03, extended by GP-05 — the Business Growth Command Center.
  *
- * Every figure on this page is a SELECT against this website's own database. There is
- * no revenue, no visitor count, no conversion rate and no trend line, because nothing
- * in this system records them — the site has no analytics and no billing. The brief
- * requires an unavailable metric be shown as unavailable rather than as zero, so the
- * pipeline card states plainly what is and is not measured here.
+ * Every figure is a SELECT against this website's own database, with its definition
+ * attached (`METRIC_DEFINITIONS`) so two screens cannot quietly mean different things by
+ * the same word.
  *
- * The one comparison shown is real: inquiries in the last 30 days against the 30 days
- * before that, both counted from inquiries.created_at.
+ * The rules this page has kept since GP-03, and which GP-05 did not relax:
+ *
+ * * A figure the database cannot answer is shown as **not tracked**, never as zero. A zero
+ *   is a measurement; "not tracked" is the truth.
+ * * A rate with no denominator is null, not 0%. A period with no leads has no conversion
+ *   rate — reporting 0% would tell the owner a campaign failed when it has not started.
+ * * Nothing about visitors, spend, impressions, cost per acquisition or revenue, because
+ *   none of them exists anywhere in this system.
+ * * Converted counts a recorded business outcome, not a payment.
  */
-
-type Counts = {
-  total: number;
-  pending: number;
-  in_review: number;
-  completed: number;
-  last7: number;
-  last30: number;
-  prev30: number;
-  /** Whole days the oldest pending request has waited, computed by the database. */
-  oldest_pending_days: number | null;
-};
 
 type ContentCounts = {
   services_total: number;
@@ -43,37 +39,16 @@ type ContentCounts = {
   faqs_active: number;
 };
 
-type RecentRow = {
-  id: number;
-  ref_code: string;
-  name: string;
-  service_title: string;
-  budget_range: string;
-  status: string;
-  created_at: Date;
-};
-
-type ServiceDemand = { service_title: string; n: number };
-
 export default async function DashboardPage() {
-  await requireAdmin();
+  const admin = await requireAdmin();
 
-  const [counts, content, recent, demand] = await Promise.all([
-    queryOne<Counts>(`
-      SELECT
-        COUNT(*)::int                                                        AS total,
-        COUNT(*) FILTER (WHERE status = 'pending')::int                      AS pending,
-        COUNT(*) FILTER (WHERE status = 'in_review')::int                    AS in_review,
-        COUNT(*) FILTER (WHERE status = 'completed')::int                    AS completed,
-        COUNT(*) FILTER (WHERE created_at > now() - interval '7 days')::int  AS last7,
-        COUNT(*) FILTER (WHERE created_at > now() - interval '30 days')::int AS last30,
-        COUNT(*) FILTER (
-          WHERE created_at <= now() - interval '30 days'
-            AND created_at >  now() - interval '60 days'
-        )::int                                                               AS prev30,
-        EXTRACT(DAY FROM now() - MIN(created_at) FILTER (WHERE status = 'pending'))::int AS oldest_pending_days
-      FROM inquiries
-    `),
+  const [counts, tasks, dueSoon, recent, attention, content, demand] = await Promise.all([
+    snapshot('30d'),
+    taskCounts(admin.id),
+    listTasks('overdue', { ownerId: admin.id, limit: 5 }),
+    listLeads({ sort: 'newest' }, 1),
+    // What actually needs a person: open, nobody assigned, oldest first.
+    listLeads({ stage: 'open', owner: 'unassigned', sort: 'oldest' }, 1),
     queryOne<ContentCounts>(`
       SELECT
         (SELECT COUNT(*)::int FROM services)                        AS services_total,
@@ -83,145 +58,181 @@ export default async function DashboardPage() {
         (SELECT COUNT(*)::int FROM faqs)                            AS faqs_total,
         (SELECT COUNT(*)::int FROM faqs WHERE is_active)            AS faqs_active
     `),
-    query<RecentRow>(
-      `SELECT id, ref_code, name, service_title, budget_range, status, created_at
-         FROM inquiries ORDER BY created_at DESC LIMIT 6`,
-    ),
-    query<ServiceDemand>(
-      `SELECT service_title, COUNT(*)::int AS n
+    query<{ service_title: string; n: number }>(
+      `SELECT COALESCE(NULLIF(interest_title, ''), service_title) AS service_title, COUNT(*)::int AS n
          FROM inquiries
         WHERE created_at > now() - interval '90 days'
-          AND service_title <> ''
-        GROUP BY service_title
-        ORDER BY n DESC, service_title ASC
+          AND COALESCE(NULLIF(interest_title, ''), service_title) <> ''
+        GROUP BY 1
+        ORDER BY n DESC, 1 ASC
         LIMIT 5`,
     ),
   ]);
 
-  const last30 = counts?.last30 ?? 0;
-  const prev30 = counts?.prev30 ?? 0;
-  const change = last30 - prev30;
-
-  // Counted by Postgres rather than here: the page is a server component, and reading
-  // the wall clock during render is impure.
-  const oldestPendingDays = counts?.oldest_pending_days ?? null;
-
+  const change = counts.period_leads - counts.prev_period_leads;
+  const conversionRate = rate(counts.period_converted, counts.period_leads);
   const demandMax = demand.reduce((max, row) => Math.max(max, row.n), 0);
+  const recentLeads = recent.rows.slice(0, 6);
 
   return (
     <>
       <PageHeader
         title="Business overview"
         description="Everything on this page is counted from this website's own records."
+        actions={
+          <>
+            <LinkButton href="/admin/leads/follow-ups">Follow-ups</LinkButton>
+            <LinkButton href="/admin/leads" variant="primary">
+              Leads
+            </LinkButton>
+          </>
+        }
       />
 
-      {/* --- demand ------------------------------------------------------- */}
-      <section aria-labelledby="demand-heading">
-        <h2 id="demand-heading" className="text-subtle mb-2.5 text-[0.78rem] font-bold tracking-wide uppercase">
-          Incoming demand
+      {/* --- the pipeline -------------------------------------------------- */}
+      <section aria-labelledby="pipeline-heading">
+        <h2 id="pipeline-heading" className="text-subtle mb-2.5 text-[0.78rem] font-bold tracking-wide uppercase">
+          Pipeline
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
-            label="Requests, last 30 days"
-            value={last30}
-            href="/admin/inquiries"
+            label="New leads, last 30 days"
+            value={counts.period_leads}
+            href="/admin/leads"
+            hint={METRIC_DEFINITIONS.new_leads}
             compare={
-              prev30 === 0 && last30 === 0
+              counts.prev_period_leads === 0 && counts.period_leads === 0
                 ? 'None in the previous 30 days either'
-                : `${prev30} in the 30 days before that (${change >= 0 ? '+' : ''}${change})`
+                : `${counts.prev_period_leads} in the 30 days before (${change >= 0 ? '+' : ''}${change})`
             }
           />
           <MetricCard
-            label="Awaiting a reply"
-            value={counts?.pending ?? 0}
-            href="/admin/inquiries?status=pending"
-            compare={
-              oldestPendingDays === null
-                ? 'Nothing waiting'
-                : oldestPendingDays === 0
-                  ? 'Oldest arrived today'
-                  : `Oldest has waited ${oldestPendingDays} day${oldestPendingDays === 1 ? '' : 's'}`
-            }
+            label="Nobody assigned"
+            value={counts.unassigned}
+            href="/admin/leads?owner=unassigned&stage=open"
+            hint={METRIC_DEFINITIONS.unassigned}
           />
           <MetricCard
-            label="In review"
-            value={counts?.in_review ?? 0}
-            href="/admin/inquiries?status=in_review"
+            label="Active opportunities"
+            value={counts.active}
+            href="/admin/leads?stage=active"
+            hint={METRIC_DEFINITIONS.active}
           />
           <MetricCard
-            label="Completed"
-            value={counts?.completed ?? 0}
-            href="/admin/inquiries?status=completed"
-            compare={`${counts?.total ?? 0} received in total`}
+            label="Converted"
+            value={counts.converted}
+            href="/admin/leads?stage=converted"
+            hint={METRIC_DEFINITIONS.converted}
+            compare={`${counts.total} leads received in total`}
           />
         </div>
       </section>
 
-      {/* --- what is not measured ------------------------------------------ */}
+      {/* --- today's work --------------------------------------------------- */}
+      <section aria-labelledby="work-heading" className="mt-6">
+        <h2 id="work-heading" className="text-subtle mb-2.5 text-[0.78rem] font-bold tracking-wide uppercase">
+          What needs doing
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <MetricCard
+            label="Follow-ups overdue"
+            value={tasks.overdue}
+            href="/admin/leads/follow-ups?view=overdue"
+            hint={METRIC_DEFINITIONS.overdue}
+            compare={`${tasks.mine_overdue} of them yours`}
+          />
+          <MetricCard
+            label="Due today"
+            value={tasks.today}
+            href="/admin/leads/follow-ups?view=today"
+            hint={METRIC_DEFINITIONS.due_today}
+            compare={`${tasks.mine_today} of them yours`}
+          />
+          <MetricCard
+            label="Not yet assessed"
+            value={counts.unassessed}
+            href="/admin/leads/qualification"
+            hint="No qualification answers recorded. Unknown, not poor."
+          />
+          <MetricCard
+            label="Converted, last 30 days"
+            value={conversionRate === null ? null : `${conversionRate}%`}
+            unavailableReason="No leads arrived in the last 30 days, so there is nothing to divide by. That is not the same as 0%."
+            hint={METRIC_DEFINITIONS.conversion_rate}
+            compare={`${counts.period_converted} of ${counts.period_leads} in the period`}
+          />
+        </div>
+        <p className="text-subtle mt-2.5 text-[0.8rem]">
+          Follow-ups are reminders inside this panel. Nothing is emailed or messaged on a schedule — this website has no
+          background job runner.
+        </p>
+      </section>
+
+      {/* --- what is not measured ------------------------------------------- */}
       <section aria-labelledby="unmeasured-heading" className="mt-6">
-        <h2
-          id="unmeasured-heading"
-          className="text-subtle mb-2.5 text-[0.78rem] font-bold tracking-wide uppercase"
-        >
+        <h2 id="unmeasured-heading" className="text-subtle mb-2.5 text-[0.78rem] font-bold tracking-wide uppercase">
           Not measured by this system
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
             label="Website visitors"
             value={null}
-            unavailableReason="The site runs no analytics or tracking scripts, so visits are not counted anywhere."
+            unavailableReason="The site runs no analytics and no tracking scripts, so visits are not counted anywhere."
           />
           <MetricCard
-            label="Conversion rate"
+            label="Visitor conversion rate"
             value={null}
-            unavailableReason="A conversion rate needs a visitor count, which is not recorded."
+            unavailableReason="This needs a visitor count, which is not recorded. The lead conversion rate above is a different measure: it is a share of leads, not of visitors."
           />
           <MetricCard
             label="Revenue"
             value={null}
-            unavailableReason="No invoicing or payment data is stored in this database."
+            unavailableReason="No invoicing or payment data is stored in this database. A converted lead records that the customer agreed to go ahead, not that anything was paid."
           />
           <MetricCard
-            label="Campaign performance"
+            label="Advertising cost"
             value={null}
-            unavailableReason="UTM parameters are forwarded with an inquiry but no campaign spend or impression data exists to measure against."
+            unavailableReason="This website is connected to no advertising account. Campaign reporting here counts leads per campaign and stops there."
+            hint="Leads per campaign are reported."
+            href="/admin/marketing/campaigns"
           />
         </div>
       </section>
 
       <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        {/* --- latest requests --------------------------------------------- */}
+        {/* --- latest leads ------------------------------------------------- */}
         <Panel className="overflow-hidden">
           <PanelHeader
-            title="Latest requests"
+            title="Latest leads"
             actions={
-              <Link href="/admin/inquiries" className="ad-btn ad-btn-ghost">
+              <Link href="/admin/leads" className="ad-btn ad-btn-ghost">
                 View all
               </Link>
             }
           />
-          {recent.length === 0 ? (
-            <EmptyState
-              title="No project requests yet"
-              hint="Requests submitted through the website form appear here."
-            />
+          {recentLeads.length === 0 ? (
+            <EmptyState title="No leads yet" hint="Enquiries submitted through the website appear here." />
           ) : (
             <ul>
-              {recent.map((row) => (
+              {recentLeads.map((row) => (
                 <li key={row.id} style={{ borderTop: '1px solid var(--rb-ad-line)' }}>
-                  <Link href={`/admin/inquiries/${row.id}`} className="hover:bg-ad-hover block px-5 py-3">
+                  <Link href={`/admin/leads/${row.id}`} className="hover:bg-ad-hover block px-5 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                       <span className="text-heading font-semibold">{row.ref_code}</span>
-                      <StatusPill status={row.status} />
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <StagePill stage={row.stage} />
+                        <PriorityPill priority={row.priority} />
+                      </span>
                     </div>
                     <p className="text-ink mt-1 text-[0.9rem]">
                       <span data-customer="true">{row.name}</span>
                       <span className="text-subtle"> · </span>
-                      {row.service_title || 'No service chosen'}
+                      {row.interest_title || row.service_title || 'Nothing specified'}
                     </p>
-                    <p className="text-subtle mt-0.5 text-[0.82rem]">
-                      {labelOf(BUDGET_RANGES, row.budget_range) || 'Budget not given'} ·{' '}
-                      {formatDateTime(row.created_at)}
+                    <p className="text-subtle mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.82rem]">
+                      <SourcePill source={row.source} />
+                      <span>{formatDateTime(row.created_at)}</span>
+                      <span>· {row.assigned_name ?? 'unassigned'}</span>
                     </p>
                   </Link>
                 </li>
@@ -231,13 +242,77 @@ export default async function DashboardPage() {
         </Panel>
 
         <div className="space-y-5">
-          {/* --- service demand -------------------------------------------- */}
+          {/* --- unassigned queue ------------------------------------------ */}
           <Panel className="overflow-hidden">
-            <PanelHeader title="Most requested services" description="Last 90 days, by request count." />
+            <PanelHeader
+              title="Waiting for an owner"
+              description="Open leads nobody has picked up, longest waiting first."
+              actions={
+                <Link href="/admin/leads?owner=unassigned&stage=open" className="ad-btn ad-btn-ghost">
+                  Queue
+                </Link>
+              }
+            />
+            {attention.rows.length === 0 ? (
+              <EmptyState title="Every open lead has an owner" hint="Nothing is sitting unclaimed." />
+            ) : (
+              <ul>
+                {attention.rows.slice(0, 5).map((row) => (
+                  <li key={row.id} style={{ borderTop: '1px solid var(--rb-ad-line)' }}>
+                    <Link href={`/admin/leads/${row.id}`} className="hover:bg-ad-hover block px-5 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <span className="text-heading text-[0.88rem] font-semibold">{row.ref_code}</span>
+                        <Pill tone={row.age_days > 2 ? 'danger' : 'warning'}>
+                          {row.age_days === 0 ? 'today' : `${row.age_days}d waiting`}
+                        </Pill>
+                      </div>
+                      <p className="text-ink mt-0.5 text-[0.86rem]" data-customer="true">
+                        {row.name}
+                      </p>
+                      <p className="text-subtle mt-0.5 text-[0.82rem]">
+                        <ScoreBadge score={row.score} source={row.score_source} />
+                      </p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          {/* --- overdue follow-ups ----------------------------------------- */}
+          {dueSoon.length > 0 ? (
+            <Panel className="overflow-hidden">
+              <PanelHeader
+                title="Overdue follow-ups"
+                actions={
+                  <Link href="/admin/leads/follow-ups?view=overdue" className="ad-btn ad-btn-ghost">
+                    All
+                  </Link>
+                }
+              />
+              <ul>
+                {dueSoon.map((task) => (
+                  <li key={task.id} style={{ borderTop: '1px solid var(--rb-ad-line)' }}>
+                    <Link href={`/admin/leads/${task.lead_id}`} className="hover:bg-ad-hover block px-5 py-3">
+                      <p className="text-heading text-[0.88rem] font-semibold">{task.title}</p>
+                      <p className="text-subtle mt-0.5 text-[0.82rem]">
+                        {task.ref_code} · <span data-customer="true">{task.lead_name}</span> ·{' '}
+                        {formatDate(task.due_at)}
+                      </p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
+
+          {/* --- demand ------------------------------------------------------ */}
+          <Panel className="overflow-hidden">
+            <PanelHeader title="Most asked about" description="Last 90 days, by lead count." />
             {demand.length === 0 ? (
               <EmptyState
                 title="Nothing to compare yet"
-                hint="This fills in once requests name a service."
+                hint="This fills in once leads name what they are interested in."
                 icon={<IconChart size={22} />}
               />
             ) : (
@@ -267,7 +342,7 @@ export default async function DashboardPage() {
             )}
           </Panel>
 
-          {/* --- website content ------------------------------------------- */}
+          {/* --- website content ---------------------------------------------- */}
           <Panel className="overflow-hidden">
             <PanelHeader title="Website content" description="What the public pages are showing." />
             <ul>
@@ -312,7 +387,8 @@ export default async function DashboardPage() {
       </div>
 
       <p className="text-subtle mt-6 text-[0.8rem]">
-        Figures come from the inquiries, services, testimonials and FAQ tables at the moment this page loaded.
+        Figures come from the leads, follow-ups, services, testimonials and FAQ tables at the moment this page loaded.
+        Dates are counted in Asia/Dhaka.
       </p>
     </>
   );

@@ -1,9 +1,19 @@
 import LandingPage, { landingMetadata } from '@/components/site/LandingPage';
 import { campaignQuery, type PageQuery } from '@/lib/campaign';
+import { resolveConversion } from '@/lib/crm/capture';
 
 export const dynamic = 'force-dynamic';
 export const metadata = landingMetadata('en');
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<PageQuery> }) {
-  return <LandingPage lang="en" campaign={campaignQuery(await searchParams)} />;
+  // GP-05: see the Bangla homepage — the conversion context is resolved on the server so
+  // the form never trusts the query string it was opened with.
+  const query = await searchParams;
+  return (
+    <LandingPage
+      lang="en"
+      campaign={campaignQuery(query)}
+      conversion={await resolveConversion(query)}
+    />
+  );
 }

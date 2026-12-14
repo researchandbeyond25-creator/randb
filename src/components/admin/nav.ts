@@ -25,7 +25,7 @@ export type NavItem = {
   /** Which GP batch delivers this, shown on planned items. */
   batch?: string;
   /** Key for a live count badge, resolved by the shell. */
-  badge?: 'pendingInquiries';
+  badge?: 'pendingInquiries' | 'newLeads' | 'dueFollowUps';
 };
 
 export type NavGroup = {
@@ -98,9 +98,13 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Customer Management',
     icon: 'users',
     items: [
-      { label: 'Project requests', href: '/admin/inquiries', status: 'ready', badge: 'pendingInquiries' },
-      { label: 'Qualification', status: 'planned', batch: 'GP-10' },
-      { label: 'Follow-ups', status: 'planned', batch: 'GP-10' },
+      // GP-05 replaced "Project requests" with the CRM. /admin/inquiries forwards to
+      // /admin/leads so an old link or bookmark still lands somewhere correct, and there
+      // is only ever one pipeline to work.
+      { label: 'Leads', href: '/admin/leads', status: 'ready', exact: true, badge: 'newLeads' },
+      { label: 'Pipeline', href: '/admin/leads/pipeline', status: 'ready' },
+      { label: 'Qualification', href: '/admin/leads/qualification', status: 'ready' },
+      { label: 'Follow-ups', href: '/admin/leads/follow-ups', status: 'ready', badge: 'dueFollowUps' },
     ],
   },
   {
@@ -108,8 +112,10 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Marketing and Growth',
     icon: 'chart',
     items: [
-      { label: 'Campaigns', status: 'planned', batch: 'GP-12' },
-      { label: 'Attribution', status: 'planned', batch: 'GP-12' },
+      // Both are backed by real lead-level records. Campaign reporting stops where the
+      // data does: lead counts per campaign, and no spend, clicks or return on ad spend.
+      { label: 'Lead Attribution', href: '/admin/marketing/attribution', status: 'ready' },
+      { label: 'Campaign Performance', href: '/admin/marketing/campaigns', status: 'ready' },
       { label: 'Tracking Integrations', status: 'planned', batch: 'GP-13' },
       { label: 'Analytics', status: 'planned', batch: 'GP-14' },
       { label: 'SEO', status: 'planned', batch: 'GP-15' },
@@ -145,12 +151,20 @@ export const DEV_ITEMS: NavItem[] = [
 export function breadcrumbFor(pathname: string): { label: string; href?: string }[] {
   if (pathname === '/admin') return [{ label: 'Overview' }];
 
+  // Exact matches are resolved across every group before any prefix match is considered.
+  // Otherwise a nested destination such as /admin/leads/pipeline would be claimed by its
+  // parent /admin/leads and shown as "Leads › #pipeline" rather than as its own page.
+  for (const group of NAV_GROUPS) {
+    for (const item of group.items) {
+      if (item.href && item.href !== '/admin' && pathname === item.href) {
+        return [{ label: group.label }, { label: item.label }];
+      }
+    }
+  }
+
   for (const group of NAV_GROUPS) {
     for (const item of group.items) {
       if (!item.href || item.href === '/admin') continue;
-      if (pathname === item.href) {
-        return [{ label: group.label }, { label: item.label }];
-      }
       if (pathname.startsWith(`${item.href}/`)) {
         const tail = pathname.slice(item.href.length + 1);
         const leaf = tail === 'new' ? 'New' : `#${tail}`;

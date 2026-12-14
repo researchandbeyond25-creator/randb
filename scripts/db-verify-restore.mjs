@@ -38,12 +38,13 @@ import pg from 'pg';
 
 /**
  * 27 after migration 0001, plus `process_steps` from 0002 = 28. Migration 0003 adds a
- * column, not a table, so it does not move this number. Kept as an explicit constant
- * rather than read from the dump: the point is to notice when a restore produces a
- * different schema from the one this release expects, and a self-derived figure could
- * not notice anything.
+ * column, not a table, so it does not move this number. Migration 0004 adds four —
+ * `lead_activities`, `lead_tasks`, `lead_attribution`, `lead_notifications` — making 32.
+ * Kept as an explicit constant rather than read from the dump: the point is to notice when
+ * a restore produces a different schema from the one this release expects, and a
+ * self-derived figure could not notice anything.
  */
-const EXPECTED_TABLES = 28;
+const EXPECTED_TABLES = 32;
 
 function backupDir() {
   if (process.env.RB_BACKUP_DIR) return process.env.RB_BACKUP_DIR;

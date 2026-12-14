@@ -1,8 +1,9 @@
 # GP Release Roadmap — Campaign Ready Release v1.0
 
-**Baseline:** `6cca45f` · **Updated:** 2026-12-12 · **Status:** Batches 1–4 complete
+**Baseline:** `6cca45f` · **Updated:** 2026-12-14 · **Status:** Batches 1–5 complete
 (GP-01, GP-02, GP-02A, GP-02B, GP-03, GP-04 — which delivered GP-05's remainder, GP-06,
-GP-07 and GP-08), awaiting owner approval of GP-04
+GP-07 and GP-08 — and GP-05, which delivered GP-09, GP-10 and the lead-level half of
+GP-12), awaiting owner approval of GP-04 and GP-05
 
 > **Approved business architecture (2026-12-11).** The public site expands from a research
 > consultancy landing page into a research, intelligence and technology business website on
@@ -73,6 +74,9 @@ either wastes spend or breaks the funnel.
 | `STORAGE_PROVIDER=r2` confirmed set in production | Left on the local-disk default, uploaded media is written to the application's own filesystem and does not survive a redeploy — every image on the site would disappear mid-campaign | GP-04 |
 | Verified backup **restore** proved against production | The procedure now exists and is proved against the fully-migrated development database: `npm run db:verify-restore` creates its own throwaway cluster, so no privileged role is needed. What remains is running it on a **production** dump. An unverified backup is not a rollback plan for a database that now holds the website's content | GP-04, GP-04A |
 | `sharp` confirmed installed and loading on the production host | Image uploads fail without it, by design — they do not fall back to storing the original, because the original carries EXIF and GPS data. Verified by dependency resolution only, not on the host | GP-04A |
+| Migration `0004-lead-management` applied to production and verified | Until it is, the production panel has no CRM: no stage, no owner, no follow-up, and **no attribution row**, so campaign traffic arrives unmeasured. The verification queries are in `GP-05-PRODUCTION-MIGRATION-PLAN.md` §4 | GP-05 |
+| `EXPECTED_TABLES = 32` reconciled against the production schema | The restore check now expects the four GP-05 tables. Against a pre-`0004` dump it correctly reports a mismatch; against production it must be read, not overridden | GP-05 |
+| Notification delivery confirmed in production, per lead | GP-05 records what the mail server said for each lead, which makes the GP-01 S8 gate checkable rather than assumed — but only once SMTP is actually configured there. **`sent` means accepted by the mail server, never confirmed inbox delivery** | GP-05 |
 
 ---
 
@@ -221,18 +225,43 @@ CTAs with no destination, and apply the announcement window server-side.
 landing section, without a deploy; publishing the first record of a type makes its section
 appear with no code change; no route ships before it has content.
 
-### Batch 5 — Lead Capture, CRM & Qualification
+### Batch 5 — Lead Capture, CRM & Qualification · **COMPLETE (GP-05), awaiting approval**
 
-Scope: GP-09 extensions, GP-10, **GP-12**.
-**GP-12 ships here, not in Batch 6.** Attribution columns must exist before any campaign
-spend, and the change is small: add nullable columns to `inquiries`, forward the values
-`campaignQuery` already validates, display and filter by them.
-DB changes: attribution columns + `score`, `owner_id`, `qualified_at`,
-`next_follow_up_at`, `lost_reason` on `inquiries`; new `lead_activities`. All additive and
-non-destructive.
-**Exit:** a lead from a tagged URL stores all five `utm_*` values plus referrer and landing
-path; leads filterable by campaign; every lead has an owner and a next action.
-**This is the point at which a paid campaign becomes measurable.**
+Scope: GP-09 extensions, GP-10, essential **GP-12** attribution — all delivered in GP-05.
+
+**Delivered.** One pipeline on `inquiries`: an eleven-stage lifecycle with centralized
+transition validation, ownership with history, a deterministic seven-criterion qualification
+score with published weights and a reason-bearing override, follow-up tasks in `Asia/Dhaka`,
+an append-only activity timeline, notification delivery records, a filterable server-side
+lead list, a bounded pipeline board, and CRM metrics with written definitions. Lead capture
+gained eight conversion intents with contextual preselection from every detail page, through
+one form, with the claimed record reference validated server-side. Attribution is persisted
+per lead with a provenance classification, and `unknown` is never reported as direct.
+
+DB changes: migration `0004-lead-management` — 23 additive columns on `inquiries` plus
+`lead_activities`, `lead_tasks`, `lead_attribution`, `lead_notifications`. `status` retained
+as a projection of `stage`. Nothing dropped, truncated or reseeded. **Applied locally only.**
+
+**Exit criteria met:** a lead from a tagged URL stores all five `utm_*` values plus the
+referring host and both paths; leads are filterable by campaign; every lead can carry an
+owner and a next action; pipeline counts reconcile with `inquiries` because they are the
+same rows.
+
+**Still gating a paid campaign** (none closed by GP-05): the production migration of
+`0001`–`0004`, production SMTP configured and verified, credential rotation, trusted ingress
+for rate limiting, and the open `zod` advisory. See
+`GP-05-PRODUCTION-MIGRATION-PLAN.md` §8.
+
+#### Original plan, for the record
+
+> DB changes: attribution columns + `score`, `owner_id`, `qualified_at`,
+> `next_follow_up_at`, `lost_reason` on `inquiries`; new `lead_activities`.
+>
+> What shipped instead keeps `lead_attribution` as its own table rather than ten more
+> columns on `inquiries` (attribution is written once and then only read, and the absence of
+> a row is the honest answer for a pre-GP-05 lead), and adds `lead_tasks` and
+> `lead_notifications`, which the original plan did not name but the brief's follow-up and
+> notification-status requirements need.
 
 ### Batch 6 — Marketing Attribution & Visitor Intelligence
 

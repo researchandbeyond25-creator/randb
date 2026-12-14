@@ -5,6 +5,8 @@ import { IconChat, IconCheck, IconClose, IconFile, IconSend, IconShield, IconUpl
 import { formatBytes, localizeDigits } from '@/lib/format';
 import { getDict, type Lang } from '@/lib/i18n';
 import { ALLOWED_EXTENSIONS, BUDGET_RANGES, CONTACT_METHODS, MAX_FILES } from '@/lib/options';
+import type { Conversion } from '@/lib/crm/capture';
+import { intentHeadline, intentOf, interestKindLabel } from '@/lib/crm/intents';
 import type { LandingService } from '@/lib/types';
 
 type Props = {
@@ -15,11 +17,26 @@ type Props = {
   maxUploadMb: number;
   whatsappAvailable: boolean;
   telegramAvailable: boolean;
+  /**
+   * GP-05: what the visitor came to do, and which record they were looking at — resolved
+   * on the server before it reaches here. Omitted, the form behaves exactly as it did
+   * before: one general consultation request.
+   */
+  conversion?: Conversion;
 };
 
 type Status = 'idle' | 'sending' | 'done';
 
-export default function InquiryForm({ lang, services, whatsappUrl, campaign, maxUploadMb, whatsappAvailable, telegramAvailable }: Props) {
+export default function InquiryForm({
+  lang,
+  services,
+  whatsappUrl,
+  campaign,
+  maxUploadMb,
+  whatsappAvailable,
+  telegramAvailable,
+  conversion,
+}: Props) {
   const t = getDict(lang).inquiry;
   const formRef = useRef<HTMLFormElement>(null);
   const serviceRef = useRef<HTMLSelectElement>(null);
@@ -31,6 +48,25 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
   const [message, setMessage] = useState('');
   const [refCode, setRefCode] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+
+  // ---- GP-05 conversion context -------------------------------------------------
+  //
+  // One form, many calls to action. The intent decides the heading and which optional
+  // fields are open; the record reference decides what the form says it is about and, for
+  // a service, which option is preselected.
+  const intent = conversion?.intent ?? 'consultation';
+  const interest = conversion?.interest ?? null;
+  const reveals = intentOf(intent).reveals;
+  const asksBudget = reveals === 'budget' || intent === 'consultation';
+  const asksTimeline = reveals === 'timeline';
+  // A collapsed budget field still has to submit something the server accepts, so when
+  // the question is not being asked it answers itself with "not sure yet" — which is the
+  // truth for a visitor who was never shown it.
+  const budgetDefault = asksBudget ? '' : 'not_sure';
+  // A service reference preselects the service; a product, project or case study has no
+  // matching option, so the form keeps "other" and names the record above the fields.
+  const serviceDefault =
+    interest?.kind === 'service' && services.some((s) => s.id === interest.id) ? String(interest.id) : '';
 
   // "Request This Service" links pre-select the service in this form.
   useEffect(() => {
@@ -75,6 +111,9 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
     const data = new FormData(event.currentTarget);
     data.delete('files');
     files.forEach((file) => data.append('files', file));
+    // The path the visitor was on, for attribution. Sent as the path only; the server
+    // discards any query string on it, and it is never used to build a link.
+    data.set('landing_path', window.location.pathname);
 
     try {
       const response = await fetch(`/api/inquiries?lang=${lang}${campaign ? `&${campaign.slice(1)}` : ''}`, { method: 'POST', body: data });
@@ -173,8 +212,25 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
             </div>
           ) : (
             <form ref={formRef} onSubmit={handleSubmit} aria-busy={status === 'sending'} noValidate>
+              {/* GP-05: what this request is, and what it is about. Shown so the visitor
+                  can see the context was carried over, and so a wrong one is obvious. */}
+              {(intent !== 'consultation' || interest) && (
+                <div className="mb-5 rounded-xl border border-line bg-surface-2 px-4 py-3">
+                  <p className="font-display text-[0.95rem] font-semibold text-heading">
+                    {intentHeadline(intent, lang)}
+                  </p>
+                  {interest && (
+                    <p className="mt-0.5 text-sm text-muted">
+                      {interestKindLabel(interest.kind)}: <span className="text-ink font-medium">{interest.title}</span>
+                    </p>
+                  )}
+                </div>
+              )}
+
               <p className="mb-4 text-sm text-muted">{lang === 'bn' ? '* চিহ্নিত তথ্যগুলো আবশ্যক।' : 'Fields marked * are required.'}</p>
               <input type="hidden" name="lang" value={lang} />
+              <input type="hidden" name="intent" value={intent} />
+              {interest && <input type="hidden" name="interest" value={`${interest.kind}:${interest.id}`} />}
 
               {message && (
                 <p role="alert" className="mb-5 rounded-lg bg-danger-soft px-4 py-3 text-[0.95rem] text-danger">
@@ -250,7 +306,7 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
                   <label htmlFor="service" className="field-label">
                     {t.service} {required}
                   </label>
-                  <select id="service" name="service" ref={serviceRef} required className="field-input" defaultValue="" {...invalid('service')}>
+                  <select id="service" name="service" ref={serviceRef} required className="field-input" defaultValue={serviceDefault} {...invalid('service')}>
                     <option value="" disabled>
                       {t.servicePlaceholder}
                     </option>
@@ -264,30 +320,86 @@ export default function InquiryForm({ lang, services, whatsappUrl, campaign, max
                   {errors.service && <p id="service-error" className="field-error">{errors.service}</p>}
                 </div>
 
-                <div>
-                  <label htmlFor="budget_range" className="field-label">
-                    {t.budget} {required}
-                  </label>
-                  <select id="budget_range" name="budget_range" required className="field-input" defaultValue="" {...invalid('budget_range')}>
-                    <option value="" disabled>
-                      {t.budgetPlaceholder}
-                    </option>
-                    {BUDGET_RANGES.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option[lang]}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.budget_range && <p id="budget_range-error" className="field-error">{errors.budget_range}</p>}
-                </div>
+                {/* GP-05 progressive disclosure.
+                    Budget and date are asked outright when the intent is about scoping
+                    paid work, and tucked into one expandable row otherwise — a visitor
+                    asking to see a product demo should not meet a budget question first.
+                    The fields stay in the DOM either way, so nothing about validation or
+                    the submitted shape changes with the intent; only what is visible
+                    does. The initial request must stay an initial request: the real
+                    qualification happens in the panel, with the owner, afterwards. */}
+                {asksBudget || asksTimeline ? (
+                  <>
+                    <div>
+                      <label htmlFor="budget_range" className="field-label">
+                        {t.budget} {required}
+                      </label>
+                      <select id="budget_range" name="budget_range" required className="field-input" defaultValue={budgetDefault} {...invalid('budget_range')}>
+                        <option value="" disabled>
+                          {t.budgetPlaceholder}
+                        </option>
+                        {BUDGET_RANGES.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option[lang]}
+                          </option>
+                        ))}
+                      </select>
+                      {errors.budget_range && <p id="budget_range-error" className="field-error">{errors.budget_range}</p>}
+                    </div>
 
-                <div>
-                  <label htmlFor="deadline" className="field-label">
-                    {t.deadline}
-                  </label>
-                  <input id="deadline" name="deadline" type="date" className="field-input" {...invalid('deadline')} />
-                  {errors.deadline && <p id="deadline-error" className="field-error">{errors.deadline}</p>}
-                </div>
+                    <div>
+                      <label htmlFor="deadline" className="field-label">
+                        {t.deadline}
+                      </label>
+                      <input id="deadline" name="deadline" type="date" className="field-input" {...invalid('deadline')} />
+                      {errors.deadline && <p id="deadline-error" className="field-error">{errors.deadline}</p>}
+                    </div>
+
+                    {asksTimeline && (
+                      <div className="sm:col-span-2">
+                        <label htmlFor="expected_timeline" className="field-label">
+                          {lang === 'bn' ? 'কত সময়ের মধ্যে দরকার? (ঐচ্ছিক)' : 'How soon do you need it? (optional)'}
+                        </label>
+                        <input
+                          id="expected_timeline"
+                          name="expected_timeline"
+                          type="text"
+                          maxLength={120}
+                          className="field-input"
+                          placeholder={lang === 'bn' ? 'যেমন: ৩ সপ্তাহের মধ্যে' : 'e.g. within three weeks'}
+                        />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <details className="sm:col-span-2 rounded-lg border border-line bg-surface-2 px-4 py-3">
+                    <summary className="cursor-pointer text-[0.92rem] font-medium text-ink">
+                      {lang === 'bn' ? 'বাজেট ও সময়সীমা যোগ করুন (ঐচ্ছিক)' : 'Add a budget and a date (optional)'}
+                    </summary>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="budget_range" className="field-label">
+                          {t.budget}
+                        </label>
+                        <select id="budget_range" name="budget_range" className="field-input" defaultValue={budgetDefault} {...invalid('budget_range')}>
+                          {BUDGET_RANGES.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option[lang]}
+                            </option>
+                          ))}
+                        </select>
+                        {errors.budget_range && <p id="budget_range-error" className="field-error">{errors.budget_range}</p>}
+                      </div>
+                      <div>
+                        <label htmlFor="deadline" className="field-label">
+                          {t.deadline}
+                        </label>
+                        <input id="deadline" name="deadline" type="date" className="field-input" {...invalid('deadline')} />
+                        {errors.deadline && <p id="deadline-error" className="field-error">{errors.deadline}</p>}
+                      </div>
+                    </div>
+                  </details>
+                )}
 
                 <div className="sm:col-span-2">
                   <label htmlFor="description" className="field-label">

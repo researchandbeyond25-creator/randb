@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+﻿import type { Metadata } from 'next';
 import { getLandingData } from '@/lib/data';
 import { defaultBusinessContent } from '@/lib/content/defaults';
 import { getDict, homePath, type Lang } from '@/lib/i18n';
@@ -6,6 +6,7 @@ import { publicSiteUrl } from '@/lib/site-url';
 import { getBusinessContent, getFooterContent, getHeroContent, type ReadMode } from '@/lib/cms/resolve';
 import { getDraftSections, getPublishedSections } from '@/lib/cms/page';
 import { publicNav } from '@/lib/cms/nav';
+import type { Conversion } from '@/lib/crm/capture';
 import LandingView from './LandingView';
 
 /** Page title, description and the "this page also exists in …" links for search engines. */
@@ -54,10 +55,16 @@ export default async function LandingPage({
   lang,
   campaign,
   mode = 'published',
+  conversion,
 }: {
   lang: Lang;
   campaign: string;
   mode?: ReadMode;
+  /**
+   * GP-05: what the visitor came to do, and about which record. Resolved by the route
+   * before it gets here; omitted, the form opens as a general consultation.
+   */
+  conversion?: Conversion;
 }) {
   const [data, published, hero, footer, sectionRows, headerLinks, footerLinks, legalLinks] = await Promise.all([
     getLandingData(lang),
@@ -83,6 +90,7 @@ export default async function LandingPage({
       lang={lang}
       data={data}
       campaign={campaign}
+      conversion={conversion}
       business={business}
       sectionRows={sectionRows}
       hero={hero}
@@ -95,3 +103,4 @@ export default async function LandingPage({
     />
   );
 }
+

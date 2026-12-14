@@ -1,9 +1,20 @@
 import LandingPage, { landingMetadata } from '@/components/site/LandingPage';
 import { campaignQuery, type PageQuery } from '@/lib/campaign';
+import { resolveConversion } from '@/lib/crm/capture';
 
 export const dynamic = 'force-dynamic';
 export const metadata = landingMetadata('bn');
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<PageQuery> }) {
-  return <LandingPage lang="bn" campaign={campaignQuery(await searchParams)} />;
+  // GP-05: a call to action elsewhere on the site may name what the visitor wants and
+  // which record they were looking at. Both are resolved here, on the server, so the
+  // form is handed a checked context — see src/lib/crm/capture.ts.
+  const query = await searchParams;
+  return (
+    <LandingPage
+      lang="bn"
+      campaign={campaignQuery(query)}
+      conversion={await resolveConversion(query)}
+    />
+  );
 }

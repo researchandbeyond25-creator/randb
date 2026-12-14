@@ -1,4 +1,4 @@
-import { publicContacts } from '@/lib/public-contacts';
+﻿import { publicContacts } from '@/lib/public-contacts';
 import { whatsappLink } from '@/lib/format';
 import { getDict, type Lang } from '@/lib/i18n';
 import { resolveSections } from '@/lib/content/sections';
@@ -6,6 +6,7 @@ import { applySectionData, type SectionPropsByKey } from '@/lib/content/section-
 import { EMPTY_BUSINESS_CONTENT, type BusinessContent, type SectionConfig, type SectionKey } from '@/lib/content/types';
 import type { LandingData } from '@/lib/types';
 import type { SectionRow } from '@/lib/cms/page';
+import type { Conversion } from '@/lib/crm/capture';
 import type { SectionPresentation } from './presentation';
 import Footer, { type FooterContent, type FooterLink } from './Footer';
 import Header, { type HeaderLink } from './Header';
@@ -41,6 +42,7 @@ export default function LandingView({
   lang,
   data,
   campaign,
+  conversion,
   business = EMPTY_BUSINESS_CONTENT,
   sections,
   sectionRows,
@@ -50,6 +52,8 @@ export default function LandingView({
   lang: Lang;
   data: LandingData;
   campaign: string;
+  /** GP-05: the call to action the visitor arrived from, already resolved. */
+  conversion?: Conversion;
   business?: BusinessContent;
   sections?: SectionConfig[];
   /** GP-04 Page Builder configuration. Omitted, the registry defaults apply. */
@@ -96,6 +100,7 @@ export default function LandingView({
     landing: selected.landing,
     business: selected.business,
     campaign,
+    conversion,
     whatsappUrl,
     whatsappAvailable: Boolean(contacts.whatsapp_number),
     telegramAvailable: Boolean(contacts.telegram_username),
@@ -138,3 +143,4 @@ export default function LandingView({
     </div>
   );
 }
+

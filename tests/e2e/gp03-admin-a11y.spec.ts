@@ -25,9 +25,16 @@ const EMAIL = ADMIN_EMAIL;
 const PASSWORD = ADMIN_PASSWORD;
 const INCLUDE_DEV = process.env.GP03_EXPECT_DEV === '1';
 
+// GP-05 replaced /admin/inquiries with the CRM, so the contrast and keyboard checks now
+// cover the screens that exist. The redirect itself is covered in gp05-crm-workflow.
 const SCREENS = [
   '/admin',
-  '/admin/inquiries',
+  '/admin/leads',
+  '/admin/leads/pipeline',
+  '/admin/leads/qualification',
+  '/admin/leads/follow-ups',
+  '/admin/marketing/attribution',
+  '/admin/marketing/campaigns',
   '/admin/services',
   '/admin/services/new',
   '/admin/testimonials',

@@ -94,6 +94,28 @@ describe('finalized policy pages', () => {
     expect(body('en', 'privacy')).toMatch(/accepts no file attachments/i);
   });
 
+  /**
+   * GP-05 started storing the five campaign parameters, the referring host and two page
+   * paths with each inquiry. Storing them without saying so would be the dishonest half of
+   * attribution, so the disclosure is asserted here rather than left to a reviewer to
+   * notice — and so is the boundary around it, because "we keep this" and "we track you"
+   * are different claims and only the first is true.
+   */
+  it('discloses what GP-05 stores about where a lead came from, and the limits on it', () => {
+    const privacy = body('en', 'privacy');
+    expect(privacy).toMatch(/utm parameters, those five values are stored with your inquiry/i);
+    expect(privacy).toMatch(/the name of the site that referred you/i);
+    expect(privacy).toMatch(/no visitor identifier or profile is created/i);
+    expect(privacy).toMatch(/none of it is reported back to an advertising platform/i);
+    // The IP line must stay a rate-limiting statement, never an identity one.
+    expect(privacy).toMatch(/never as your identity/i);
+
+    const bn = body('bn', 'privacy');
+    expect(bn).toMatch(/utm প্যারামিটারসহ/);
+    expect(bn).toMatch(/দর্শনার্থী শনাক্তকারী বা প্রোফাইল তৈরি করা হয় না/);
+    expect(bn).toMatch(/বিজ্ঞাপন প্ল্যাটফর্মে পাঠানো হয় না/);
+  });
+
   it('declares the real hosting, database, storage and email processors', () => {
     const privacy = body('en', 'privacy');
     expect(privacy).toMatch(/Hostinger managed hosting in India/);

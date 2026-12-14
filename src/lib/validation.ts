@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_INTENT, isIntent, parseInterest } from './crm/intents';
 import { getDict, type Lang } from './i18n';
 import { BUDGET_RANGES, CONTACT_METHODS, INQUIRY_STATUSES, SERVICE_ICONS } from './options';
 
@@ -35,6 +36,29 @@ export function makeInquirySchema(lang: Lang) {
         return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === v;
       }, m.deadline),
     description: z.string().trim().min(20, m.descriptionShort).max(5000, m.descriptionLong),
+
+    // ---- GP-05 conversion context -------------------------------------------------
+    //
+    // All three are optional and all three are hidden fields: a visitor never types them,
+    // they come from the call to action that brought them to the form. An absent or
+    // unrecognised value degrades to the general consultation intent with no record
+    // reference, which is exactly what a visitor who navigated to the homepage directly
+    // should produce — so a stale or hand-edited link still submits a real lead.
+    intent: z
+      .string()
+      .trim()
+      .max(40)
+      .optional()
+      .transform((v) => (v && isIntent(v) ? v : DEFAULT_INTENT)),
+    // `kind:id`, parsed and then checked against the database by the route.
+    interest: z
+      .string()
+      .trim()
+      .max(40)
+      .optional()
+      .transform((v) => parseInterest(v)),
+    // Free text, capped, from the optional timeline box that some intents reveal.
+    expected_timeline: z.string().trim().max(120).optional().transform((v) => v ?? ''),
   });
 }
 

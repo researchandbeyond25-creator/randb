@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { queryOne, transaction } from '@/lib/db';
+import { recordActivity } from '@/lib/crm/activity';
+import { captureAttribution, sourceDetailFor, sourceFor } from '@/lib/crm/attribution';
+import { failureCategory, recordNotification, resolveInterest } from '@/lib/crm/capture';
+import { intentLabel } from '@/lib/crm/intents';
 import { getSettings, localizeSettings } from '@/lib/data';
 import { makeRefCode } from '@/lib/format';
 import { DEFAULT_LANG, getDict, isLang, type Lang } from '@/lib/i18n';
@@ -98,6 +102,31 @@ export async function POST(request: Request) {
     serviceTitle = service.title;
   }
 
+  // ---- GP-05: conversion context and campaign attribution ------------------------
+  //
+  // The record reference is checked against the database before it is stored, and only a
+  // published record resolves (src/lib/crm/capture.ts). An unresolvable reference is
+  // dropped rather than refused: the visitor has done nothing wrong, and their enquiry
+  // matters more than the label on it.
+  const interest = await resolveInterest(data.interest);
+
+  // Attribution is read from the submission URL, which carries the campaign parameters
+  // the form forwarded, plus the paths and the referring host. Everything is sanitised
+  // and length-capped in captureAttribution; nothing is trusted.
+  const submitUrl = new URL(request.url);
+  const attribution = captureAttribution({
+    params: submitUrl.searchParams,
+    referrer: request.headers.get('referer'),
+    selfHost: submitUrl.hostname,
+    // The page the visitor was on when they submitted. Read from the Referer header
+    // rather than from a form field so it cannot be dictated by the submission body;
+    // its query string is discarded by cleanPath.
+    landingPath: form.get('landing_path')?.toString() ?? null,
+    submitPath: request.headers.get('referer'),
+  });
+  const source = sourceFor(attribution.provenance);
+  const sourceDetail = sourceDetailFor(attribution);
+
   const folder = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}`;
   let refCode: string;
   let inquiryId: number;
@@ -108,8 +137,9 @@ export async function POST(request: Request) {
     ({ id: inquiryId, ref: refCode } = await transaction(async (db) => {
       const { rows } = await db.query<{ id: number; created_at: Date }>(
         `INSERT INTO inquiries
-           (name, email, phone, contact_method, service_id, service_title, budget_range, deadline, description, ip_address, lang)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+           (name, email, phone, contact_method, service_id, service_title, budget_range, deadline, description, ip_address, lang,
+            intent, interest_type, interest_id, interest_title, source, source_detail)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
          RETURNING id, created_at`,
         [
           data.name,
@@ -120,9 +150,20 @@ export async function POST(request: Request) {
           serviceTitle,
           data.budget_range,
           data.deadline,
-          data.description,
+          // The optional timeline box is appended to the requirement rather than given a
+          // column of its own: it is one sentence the owner reads with the rest, and a
+          // column would mean a migration for a field the form reveals only sometimes.
+          data.expected_timeline
+            ? `${data.description}\n\nExpected timeline: ${data.expected_timeline}`
+            : data.description,
           ip,
           lang,
+          data.intent,
+          interest?.kind ?? null,
+          interest?.id ?? null,
+          interest?.title ?? '',
+          source,
+          sourceDetail,
         ],
       );
       const { id, created_at } = rows[0];
@@ -135,6 +176,49 @@ export async function POST(request: Request) {
           [id, f.original_name, f.stored_name, f.mime_type, f.size_bytes],
         );
       }
+
+      // Attribution and the opening timeline entry are written in the same transaction as
+      // the lead. A lead whose attribution insert failed would be silently recorded as
+      // untracked, and a campaign would look like it produced nothing.
+      await db.query(
+        `INSERT INTO lead_attribution
+           (inquiry_id, utm_source, utm_medium, utm_campaign, utm_content, utm_term,
+            referrer_host, landing_path, submit_path, provenance)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          id,
+          attribution.utm_source,
+          attribution.utm_medium,
+          attribution.utm_campaign,
+          attribution.utm_content,
+          attribution.utm_term,
+          attribution.referrer_host,
+          attribution.landing_path,
+          attribution.submit_path,
+          attribution.provenance,
+        ],
+      );
+      await recordActivity(
+        {
+          inquiryId: id,
+          type: 'inquiry_received',
+          note: '',
+          detail: {
+            ref_code: ref,
+            intent: data.intent,
+            intent_label: intentLabel(data.intent),
+            interest: interest ? `${interest.kind}:${interest.id}` : null,
+            interest_title: interest?.title ?? '',
+            provenance: attribution.provenance,
+            utm_campaign: attribution.utm_campaign,
+            lang,
+          },
+          dedupeKey: `capture-${id}`,
+          occurredAt: new Date(created_at),
+        },
+        db,
+      );
+
       return { id, ref };
     }));
   } catch {
@@ -176,6 +260,44 @@ export async function POST(request: Request) {
     console.error(smtpConfigured()
       ? `[inquiry] ${refCode} saved; email delivery failed, no email sent`
       : `[inquiry] ${refCode} saved; SMTP is not configured, no email sent`);
+  }
+
+  // GP-05: record what was attempted and what came back, so the owner can see on the lead
+  // whether they were actually notified rather than assuming it.
+  //
+  // `sendMail` resolves without sending when SMTP is unconfigured outside production, so
+  // a fulfilled promise is not on its own evidence of an attempt — the configured check
+  // comes first. Nothing here stores a recipient address, a subject or a body.
+  const outcomes: { type: 'admin_notification' | 'customer_acknowledgement'; result: PromiseSettledResult<unknown>; hasRecipient: boolean }[] = [
+    { type: 'admin_notification', result: results[0], hasRecipient: Boolean(notifyTo) },
+    { type: 'customer_acknowledgement', result: results[1], hasRecipient: true },
+  ];
+  for (const outcome of outcomes) {
+    const status = !outcome.hasRecipient
+      ? 'no_recipient'
+      : !smtpConfigured()
+        ? 'not_configured'
+        : outcome.result.status === 'fulfilled'
+          ? 'sent'
+          : 'failed';
+    const category = outcome.result.status === 'rejected' ? failureCategory(outcome.result.reason) : '';
+    try {
+      await recordNotification({ inquiryId, type: outcome.type, status, failureCategory: category });
+      await recordActivity({
+        inquiryId,
+        type: 'notification',
+        detail: {
+          notification_type: outcome.type,
+          status,
+          failure_category: category,
+        },
+        dedupeKey: `capture-${outcome.type}`,
+      });
+    } catch {
+      // The lead is saved and the customer already has their reference. A bookkeeping
+      // failure must not turn a successful submission into an error.
+      console.error(`[inquiry] ${refCode} saved; notification record failed`);
+    }
   }
 
   return NextResponse.json({ ok: true, ref: refCode });

@@ -13,7 +13,6 @@ import {
   faqSchema,
   firstErrors,
   formToObject,
-  inquiryUpdateSchema,
   passwordChangeSchema,
   serviceSchema,
   testimonialSchema,
@@ -22,20 +21,20 @@ import {
 const errorParam = (errors: Record<string, string>) => encodeURIComponent(Object.values(errors)[0] ?? 'Check the form');
 const idOf = (form: FormData) => Number(form.get('id')) || 0;
 
-// ---------------- Project requests ----------------
-export async function updateInquiry(form: FormData) {
-  await requireAdmin();
-  const id = idOf(form);
-  const parsed = inquiryUpdateSchema.safeParse(formToObject(form));
-  if (!parsed.success) redirect(`/admin/inquiries/${id}?error=${errorParam(firstErrors(parsed.error))}`);
-  await query('UPDATE inquiries SET status = $1, admin_note = $2, updated_at = now() WHERE id = $3', [
-    parsed.data.status,
-    parsed.data.admin_note,
-    id,
-  ]);
-  revalidatePath('/admin', 'layout');
-  redirect(`/admin/inquiries/${id}?saved=1`);
-}
+// ---------------- Leads ----------------
+/*
+ * `updateInquiry` was removed in GP-05, and that removal is deliberate.
+ *
+ * It wrote `inquiries.status` on its own. Since GP-05, `status` is a projection of the
+ * pipeline stage, written only by `legacyStatusFor` in the same statement as the stage, so
+ * an endpoint that could set it independently was a way for one record to hold two
+ * disagreeing answers about where a lead stood. A server action is reachable by anyone with
+ * a session whether or not a page still posts to it, so leaving it in place would have left
+ * that hazard live.
+ *
+ * Everything it did is in src/app/admin/crm-actions.ts: `changeStage` for the position,
+ * which records the move in the lead's history, and `addNote` for the note.
+ */
 
 export async function deleteInquiry(form: FormData) {
   await requireAdmin();
@@ -46,7 +45,10 @@ export async function deleteInquiry(form: FormData) {
   const folders = new Set(files.map((f) => f.stored_name.split('/').slice(0, 2).join('/')));
   for (const folder of folders) await removeUploadFolder(folder).catch(() => {});
   revalidatePath('/admin', 'layout');
-  redirect('/admin/inquiries?deleted=1');
+  // The lead's timeline, follow-ups, attribution and notification records go with it
+  // through the ON DELETE CASCADE added in migration 0004, which is what a data-deletion
+  // request requires.
+  redirect('/admin/leads?saved=The%20lead%20and%20everything%20attached%20to%20it%20have%20been%20deleted.');
 }
 
 // ---------------- Services ----------------
