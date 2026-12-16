@@ -41,6 +41,17 @@ Maps the 18 Growth Platform modules against code that exists today and against t
 > figures that would need them are shown as unavailable rather than estimated. See
 > `GP-05-IMPLEMENTATION-REPORT.md`.
 
+> **Updated 2026-12-15 (GP-06).** Marketing and visitor intelligence is built, consent first.
+> GP-06 delivered the **GP-17 consent prerequisite** (three categories, optional ones denied by
+> default, enforced on the server), **GP-11** (first-party visitor and session intelligence), the
+> session-level half of **GP-12**, and the adapter layer of **GP-13** — six advertising and
+> analytics destinations that all ship disabled, with no account connected and no event ever
+> transmitted. Migrations 0005, 0006 and 0007 add eleven tables, none of them destructive. Ten
+> marketing screens report only what this database holds; impressions, clicks, spend, cost per
+> lead, cost per acquisition, ROAS and revenue are shown as not connected rather than
+> estimated, and no acceptance rate is reported because measuring it would mean tracking the
+> visitors who refused. See GP-06-IMPLEMENTATION-REPORT.md.
+
 ---
 
 ## Status summary
@@ -283,14 +294,24 @@ was not recorded.
 **Evidence:** `GP-05-IMPLEMENTATION-REPORT.md`, `GP-05-CRM-DATA-MODEL.md`,
 `GP-05-LEAD-LIFECYCLE-AND-QUALIFICATION.md`, `GP-05-CRM-USER-GUIDE.md`.
 
-## GP-11 — Visitor Intelligence · **Missing**
+## GP-11 — Visitor Intelligence · **Implemented in GP-06.2**
 
-**Exists:** nothing. `grep` confirms no visitor/event/session table.
-**DB changes:** new `visitor_sessions` (anonymous id, first_seen, last_seen, first-touch
-attribution, consent state) and `visitor_events` (session_id, type, path, payload, created_at).
-**Dependencies:** GP-12 attribution, GP-17 consent. **Priority:** P2 — Batch 6.
-**Acceptance:** anonymous id is cookie-based and carries no PII; events stop when consent is
-withheld; a lead can be joined to its session history.
+**Delivered:** `visitors` (random pseudonymous UUID, created only after analytics consent),
+`visitor_sessions` (30-minute configurable inactivity timeout, five UTM fields, referring host,
+landing path, provenance, nullable paid-click ids), `analytics_events` (13 registry events,
+allowlisted properties, server timestamps, unique `event_id`), `lead_visitors` (one row per
+lead), in migration `0006`. Collection runs through one first-party endpoint with same-origin,
+size, batch and rate limits, and server-side consent enforcement.
+**The distinctions that were the point:** the identifier is random and `httpOnly`, never
+derived from an IP address and never a fingerprint; no session exists before consent; a
+withdrawal deletes both the records and the two cookies; the four lead populations (tracked,
+untracked, campaign-attributed-unassociated, historical unknown) are counted separately and
+"tracked" is never presented as "all visitors".
+**Deliberately absent:** fingerprinting of any kind, cross-site matching, session replay,
+heatmaps, free-text event properties, and any reconstruction of unconsented browsing.
+**Evidence:** `GP-06-VISITOR-INTELLIGENCE-DATA-MODEL.md`,
+`GP-06-EVENT-REGISTRY-AND-ATTRIBUTION.md`, `tests/unit/gp06-analytics.test.ts`,
+`tests/e2e/gp06-consent-gate.spec.ts`.
 
 ## GP-12 — Marketing Attribution · **Lead-level attribution implemented in GP-05**
 
@@ -306,26 +327,54 @@ for a chosen period.
 **The distinction that was the point:** `unknown` (nothing captured — every pre-GP-05 lead)
 is never reported as `direct`. Zero-denominator rates render as "no leads in this period",
 not 0%.
-**Deliberately deferred to a later batch:** session-level first touch, cross-session
-stitching, click IDs, any cookie or anonymous visitor identifier, and any consent-gated
-tracking — all of which need GP-11 and the GP-17 consent infrastructure that does not exist.
-No visitor id, no fingerprint, no third-party tag was added. Visitor-based conversion rate,
-ad spend, impressions, clicks, cost per acquisition, ROAS and revenue are shown as
-unavailable, with the reason, rather than estimated.
+**Completed by GP-06.2:** session-level first and last touch, the paid-click identifiers
+(`gclid`, `gbraid`, `wbraid`, `fbclid`, persisted only with marketing permission) and the
+consent-gated visitor identifier. First touch is never overwritten; known attribution is never
+overwritten with empty parameters; `unknown` is still never reported as `direct`. The
+acquisition report states one attribution model — session touch — so no lead is counted twice
+across models. Ad spend, impressions, clicks, cost per acquisition, ROAS and revenue remain
+shown as unavailable, with the reason, rather than estimated: no authorized source exists.
+**Still deferred:** cross-session stitching beyond one visitor identifier, and any
+identity matching across sites.
 **DB changes delivered:** `lead_attribution` plus `inquiries.source` / `source_detail` in
 migration `0004`. Nothing was added to `inquiries` for session identity.
 **Evidence:** `GP-05-CAMPAIGN-ATTRIBUTION-SPEC.md`, `tests/unit/gp05-crm-core.test.ts`,
 `tests/e2e/gp05-crm-workflow.spec.ts`.
 
-## GP-13 — Campaign & Tracking Integrations · **Missing**
+## GP-13 — Campaign & Tracking Integrations · **Implemented and locally verified in GP-06.3, none activated**
 
-**Exists:** nothing. Verified absent from both source and live production HTML: `gtag`,
-`dataLayer`, `googletagmanager`, `fbq`.
-**DB changes:** `settings` entries for container/pixel ids; event-id column for dedup.
-**Dependencies:** GP-12 (nothing to attribute without it), GP-17 consent.
-**Priority:** P2 — Batch 6. **External approval required:** Meta Business, Google Ads.
-**Acceptance:** tags fire only after consent; server and browser conversion events share a
-deduplication id; no PII leaves the server unhashed.
+**Delivered:** `marketing_integrations` (six destinations — Meta Pixel, Meta CAPI, GA4, GTM,
+Google Ads, Google Consent Mode — **all `disabled`**), `marketing_deliveries` (logical event id
++ destination unique, status/transport/failure vocabularies, attempt count, payload digest) and
+`campaign_links`, in migration `0007`. Both runtime paths are functional: the server transport
+executes real HTTP with a timeout, bounded retry, response classification, deduplication and
+consent re-read between attempts, verified against a local HTTP server; and the browser runtime
+(`TagRuntime`, `/api/marketing/tags`) really loads vendor libraries and dispatches events, with
+every vendor host intercepted during verification. `mode = 'test'` builds the request and records
+that it was not sent, which is distinct from `disabled`.
+**Not delivered, and deliberately:** no live account connection and no real event transmitted —
+no vendor host has been contacted. Google Tag Manager is partial (container loading implemented,
+no container id to verify against); Google Ads server-side conversion upload, advanced matching,
+enhanced conversions and offline uploads are deferred. Live delivery requires
+`NODE_ENV=production` **and** `MARKETING_LIVE_DELIVERY=enabled` **and** a host on the one-entry
+allow-list; the admin UI can set a destination only to `disabled` or `test`.
+**The guarantees:** credentials are environment-variable names, never values — the column's
+`CHECK` refuses a token; no admin field accepts HTML, JavaScript or a tag; no event maps to a
+purchase or carries a monetary value; no customer identifier is in any payload; analytics and
+marketing consent are mapped to separate Google signals; no pre-consent cookieless ping.
+**Not claimed:** Meta-verified deduplication, Google platform certification, or production
+advertising readiness. **External approval still required:** Meta Business, Google Ads.
+**Evidence:** `GP-06-ADVERTISING-INTEGRATION-SPEC.md`,
+`GP-06-PRODUCTION-ACTIVATION-CHECKLIST.md`, `tests/unit/gp06-analytics.test.ts`.
+
+## GP-17 (consent prerequisite) — **Implemented in GP-06.1**
+
+Three categories with the optional two denied by default, a signed server-side consent cookie,
+server-side enforcement in every collection and delivery path, bilingual banner and preferences
+dialog, footer withdrawal, versioned policy records, bounded retention settings, and an
+eight-check runtime acceptance gate. The rest of GP-17 (users, permissions, audit logs) remains
+outstanding. **Evidence:** `GP-06-CONSENT-AND-PRIVACY-SPEC.md`,
+`tests/unit/gp06-consent.test.ts`, `tests/e2e/gp06-consent-gate.spec.ts`.
 
 ## GP-14 — Analytics & Business Intelligence · **Missing**
 

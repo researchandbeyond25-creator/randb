@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { adminCookies } from './helpers/session';
 import { captureProjectOnly } from './helpers/project';
 import { createDraft as createDraftIn, publicStatus as statusOf, publicBody as bodyOf } from './helpers/cms';
+import { requireIsolation } from './helpers/isolation';
 
 /**
  * GP-04A-R FIX-02 — the image pipeline, through the owner's own screens.
@@ -69,6 +70,9 @@ async function makeFixture(dir: string, name: string): Promise<string> {
   );
   return file;
 }
+
+// GP-06 §04.B: this spec uploads media and creates records, so it needs a disposable namespace.
+test.beforeAll(async () => { await requireIsolation(() => test.skip()); });
 
 test.describe('GP-04A-R media pipeline', () => {
   captureProjectOnly();

@@ -35,16 +35,28 @@ $ npm run db:migrate
 ✔ Database is up to date.
 ```
 
-`schema_migrations` holds four rows:
+`schema_migrations` holds seven rows:
 
-| Version | Name | Checksum | Applied |
-| --- | --- | --- | --- |
-| `0001` | `cms-foundation` | `327b7d96dbe598b8` | 2026-12-11 |
-| `0002` | `process-steps` | `ca03f8fd310f688a` | 2026-12-11 |
-| `0003` | `media-derivatives` | `c757c181c736b000` | 2026-12-12 |
-| `0004` | `lead-management` | `6fb6eed436f06fe4` | 2026-12-12 |
+| Version | Name | Checksum | Applied | Batch |
+| --- | --- | --- | --- | --- |
+| `0001` | `cms-foundation` | `327b7d96dbe598b8` | 2026-12-11 | GP-04 |
+| `0002` | `process-steps` | `ca03f8fd310f688a` | 2026-12-11 | GP-04 |
+| `0003` | `media-derivatives` | `c757c181c736b000` | 2026-12-12 | GP-04A |
+| `0004` | `lead-management` | `6fb6eed436f06fe4` | 2026-12-12 | GP-05 |
+| `0005` | `consent-and-privacy` | `5c0696d83790bbcc` | 2026-12-14 | GP-06.1 |
+| `0006` | `visitor-intelligence` | `b407a773b52a7408` | 2026-12-14 | GP-06.2 |
+| `0007` | `marketing-integrations` | `245aa0b8111bddf4` | 2026-12-14 | GP-06.3 |
 
-All four were re-run after being applied: "No pending migrations", no checksum drift.
+All seven were re-run after being applied: "No pending migrations", no checksum drift.
+
+**Schema totals after 0007: 43 tables, 2 views.** The GP-06 migrations are described in
+`GP-06-PRODUCTION-MIGRATION-PLAN.md`; the tables they add are documented in
+`GP-06-VISITOR-INTELLIGENCE-DATA-MODEL.md` (0006), `GP-06-CONSENT-AND-PRIVACY-SPEC.md` (0005)
+and `GP-06-ADVERTISING-INTEGRATION-SPEC.md` (0007). None of the three modifies or deletes an
+existing row; the only change to an existing table is a set of additive nullable columns on
+`lead_attribution`.
+
+> Applied locally only. No production database has been contacted.
 
 ---
 

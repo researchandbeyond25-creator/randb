@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { associateLead, recordLeadEvent } from '@/lib/analytics/record';
+import { deliverLeadEvent, leadEventId } from '@/lib/marketing/transport';
+import { SESSION_COOKIE as ANALYTICS_SESSION_COOKIE, VISITOR_COOKIE, isUuid } from '@/lib/analytics/visitors';
+import { requestConsent } from '@/lib/consent/server';
+import { allows } from '@/lib/consent/state';
 import { queryOne, transaction } from '@/lib/db';
 import { recordActivity } from '@/lib/crm/activity';
 import { captureAttribution, sourceDetailFor, sourceFor } from '@/lib/crm/attribution';
@@ -229,6 +235,61 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, message: t.saveFailed }, { status: 500 });
   }
 
+  /**
+   * GP-06.2 — associate the lead with the session that submitted it, if there is one.
+   *
+   * After the save and outside its transaction, because none of this may affect whether
+   * the inquiry was stored. A visitor who refused analytics, or who never answered, has no
+   * identifier and gets no association: the lead is recorded as untracked, which is a
+   * different statement from "came from nowhere" and is reported as such.
+   *
+   * The association is only ever made forwards, from the submitting session. Nothing here
+   * reaches back over browsing that happened before permission existed.
+   */
+  /**
+   * The shared event id, returned to the browser only when marketing permission is in
+   * force. It is a hash, not the inquiry id, and it is what lets the pixel's Lead event and
+   * the Conversions API delivery of the same lead deduplicate against each other.
+   */
+  let sharedLeadEventId: string | null = null;
+
+  try {
+    const { state } = await requestConsent();
+    if (allows(state, 'analytics')) {
+      const jar = await cookies();
+      const visitorId = jar.get(VISITOR_COOKIE)?.value;
+      const sessionId = jar.get(ANALYTICS_SESSION_COOKIE)?.value;
+      if (isUuid(visitorId)) {
+        await associateLead({
+          inquiryId,
+          visitorId,
+          sessionId: isUuid(sessionId) ? sessionId : null,
+        });
+        // Authoritative: the server asserts this, never the browser. Idempotent on the
+        // lead id, so a retry cannot inflate the count.
+        await recordLeadEvent('lead_created', inquiryId);
+      }
+    }
+
+    /**
+     * GP-06.3 — server-side delivery of the same fact.
+     *
+     * Outside the association block on purpose: a lead with no analytics association can
+     * still have marketing permission, and the Conversions API delivery depends on the
+     * marketing permission alone. Bounded to a single attempt here — this is an inquiry
+     * response, not a background worker — and in the shipped configuration it returns at
+     * the mode gate before any request is built.
+     */
+    if (allows(state, 'marketing')) {
+      sharedLeadEventId = leadEventId('lead_created', inquiryId);
+      await deliverLeadEvent('lead_created', inquiryId, state, { maxAttempts: 1, timeoutMs: 2000 });
+    }
+  } catch {
+    // A lead that could not be associated is still a lead. Nothing is reported to the
+    // visitor and nothing is retried.
+    console.error(`[inquiry] ${refCode} saved; visitor association skipped`);
+  }
+
   // Emails are sent after saving; a mail failure never loses the request.
   const settings = await getSettings().catch(() => withDefaults({}));
   const mailData = {
@@ -300,5 +361,5 @@ export async function POST(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, ref: refCode });
+  return NextResponse.json({ ok: true, ref: refCode, leadEvent: sharedLeadEventId });
 }

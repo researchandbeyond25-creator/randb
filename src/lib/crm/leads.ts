@@ -35,6 +35,16 @@ export type LeadRow = {
   priority: string;
   score: number | null;
   score_source: string | null;
+  /**
+   * The seven answers, carried on every row so a list can show how much of the assessment
+   * has been done beside the score it produced.
+   *
+   * It is one small JSONB object — at most seven short keys — and pages are bounded, so the
+   * cost is far lower than the alternative: deriving the answered weight in SQL would mean a
+   * second copy of the model's weights in a place that cannot be kept in step with
+   * `src/lib/crm/scoring.ts`.
+   */
+  qualification: Record<string, unknown>;
   intent: string;
   interest_type: string | null;
   interest_id: number | null;
@@ -66,7 +76,6 @@ export type LeadDetail = LeadRow & {
   qualified_at: Date | null;
   closed_at: Date | null;
   closed_reason: string;
-  qualification: Record<string, unknown>;
   qualification_note: string;
   score_override_note: string;
   qualified_by: number | null;
@@ -77,7 +86,7 @@ export type LeadDetail = LeadRow & {
 /** The shared SELECT list, so the list, the board and the detail page cannot diverge. */
 const LEAD_COLUMNS = `
   i.id, i.ref_code, i.name, i.email, i.phone, i.contact_method, i.service_title, i.budget_range,
-  i.deadline, i.created_at, i.stage, i.priority, i.score, i.score_source, i.intent,
+  i.deadline, i.created_at, i.stage, i.priority, i.score, i.score_source, i.qualification, i.intent,
   i.interest_type, i.interest_id, i.interest_title, i.source, i.source_detail,
   i.assigned_to, a.name AS assigned_name, i.next_follow_up_at, i.first_contacted_at, i.converted_at,
   GREATEST(0, EXTRACT(DAY FROM now() - i.created_at)::int) AS age_days,
@@ -264,7 +273,7 @@ export async function leadById(id: number): Promise<LeadDetail | null> {
   return queryOne<LeadDetail>(
     `SELECT ${LEAD_COLUMNS},
             i.description, i.lang, i.status, i.admin_note, i.service_id, i.stage_changed_at,
-            i.assigned_at, i.qualified_at, i.closed_at, i.closed_reason, i.qualification,
+            i.assigned_at, i.qualified_at, i.closed_at, i.closed_reason,
             i.qualification_note, i.score_override_note, i.qualified_by,
             q.name AS qualified_by_name, i.updated_at
        ${LEAD_FROM}

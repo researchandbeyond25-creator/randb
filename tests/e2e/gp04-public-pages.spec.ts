@@ -2,6 +2,7 @@ import { expect, request, test, type APIRequestContext, type BrowserContext, typ
 import { adminCookies } from './helpers/session';
 import { captureProjectOnly } from './helpers/project';
 import { act, createDraft, removeCreated, type Created } from './helpers/cms';
+import { requireIsolation } from './helpers/isolation';
 
 /**
  * GP-04 §11 — the new public pages, at every width, in both languages and both themes.
@@ -40,6 +41,9 @@ function pagesFor(prefix: '' | '/en'): string[] {
     `${prefix}/case-studies/${SLUGS.caseStudy}`,
   ];
 }
+
+// GP-06 §04.B: this spec creates and publishes CMS records, so it needs a disposable namespace.
+test.beforeAll(async () => { await requireIsolation(() => test.skip()); });
 
 test.describe('GP-04 public pages', () => {
   // One project only: these are layout measurements at explicit viewport sizes, so

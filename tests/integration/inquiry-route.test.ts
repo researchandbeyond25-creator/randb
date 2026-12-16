@@ -63,7 +63,9 @@ describe('public inquiry route', () => {
     }).forEach(([name, value]) => body.set(name, value));
     const result = await POST(new Request(url, { method: 'POST', body }));
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ ok: true, ref: 'RB-2611-0001' });
+    // `leadEvent` is null unless marketing permission is in force: no decision exists on
+    // these requests, so there is no shared advertising event id to hand back.
+    expect(await result.json()).toEqual({ ok: true, ref: 'RB-2611-0001', leadEvent: null });
     expect(transaction).toHaveBeenCalledOnce();
     expect(sendMail).toHaveBeenCalledTimes(2);
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'owner@example.test' }));
@@ -99,7 +101,9 @@ describe('inquiry persistence when email cannot be sent', () => {
 
   const expectSavedOnce = async (result: Response) => {
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ ok: true, ref: 'RB-2611-0001' });
+    // `leadEvent` is null unless marketing permission is in force: no decision exists on
+    // these requests, so there is no shared advertising event id to hand back.
+    expect(await result.json()).toEqual({ ok: true, ref: 'RB-2611-0001', leadEvent: null });
     // Exactly one insert: a mail failure must not trigger a retry or a duplicate row.
     expect(transaction).toHaveBeenCalledOnce();
   };

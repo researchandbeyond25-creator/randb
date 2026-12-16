@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { adminCookies } from './helpers/session';
 import { captureProjectOnly } from './helpers/project';
 import { createDraft as createDraftIn } from './helpers/cms';
+import { requireIsolation } from './helpers/isolation';
 
 /**
  * GP-04A-R FIX-03 — the type-to-confirm delete dialog, on whichever build is running.
@@ -25,6 +26,9 @@ import { createDraft as createDraftIn } from './helpers/cms';
 
 const MARK = 'GP-04A-R TEST';
 const SLUG = `gp04ar-test-dialog-${Date.now().toString(36)}`;
+
+// GP-06 §04.B: this spec creates a record and deletes it, so it needs a disposable namespace.
+test.beforeAll(async () => { await requireIsolation(() => test.skip()); });
 
 test.describe('GP-04A-R FIX-03 destructive confirmation', () => {
   captureProjectOnly();

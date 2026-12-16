@@ -18,6 +18,13 @@
  * **Nothing assessed means no score.** `score(...)` returns null, not 0, when nothing has
  * been answered, and the database column is nullable for the same reason.
  *
+ * **How good, and how much was looked at, are separate numbers.** Removing unanswered
+ * questions from the denominator means one good answer out of seven scores 100 — which is
+ * arithmetically right and, on its own, misleading. So every result also carries a
+ * `Completeness`: how much of the model's weight has actually been assessed, what state the
+ * assessment is in, and a plain caution when a high score rests on little evidence. It is
+ * derived on every read, never stored, and never touches a stage, a priority or a status.
+ *
  * **Only business facts.** Every criterion is about the work: what they asked for,
  * whether the budget fits it, when they need it, who decides, whether they replied.
  * Nothing here looks at a name, a location, a language, a gender, an inferred age or
@@ -153,6 +160,42 @@ export type BreakdownRow = {
   earned: number | null;
 };
 
+/**
+ * How far through the assessment the owner actually is.
+ *
+ * GP-06 addition, and the counterpart to "missing is not negative". Leaving unanswered
+ * questions out of the denominator is right — it stops an unassessed lead from looking like
+ * a bad one — but on its own it produces a second problem: one good answer out of seven
+ * scores 100, and 100 reads as certainty. The readiness score and the amount of evidence
+ * behind it are two different facts, so they are now two different numbers.
+ *
+ * Measured by **weight**, not by question count, because the questions are not equal: having
+ * answered service suitability (20) is more of an assessment than having answered
+ * feasibility (8). The count is reported too, because it is what a person counts.
+ */
+export type AssessmentState = 'unassessed' | 'partial' | 'complete';
+
+export type Completeness = {
+  state: AssessmentState;
+  /** Criteria answered, and how many there are. */
+  answered: number;
+  total: number;
+  /** Weight answered, and the weight of the whole model. */
+  weightAnswered: number;
+  weightTotal: number;
+  /** 0–100: the share of the model's weight that has been assessed. */
+  percent: number;
+  /** One line for a reader, e.g. "2 of 7 questions · 38% of the assessment". */
+  label: string;
+  /**
+   * Set when the readiness score is high but rests on little evidence. Advisory text only:
+   * it changes no stage, no priority and no status, and it is not a probability or a
+   * confidence interval — it is the arithmetic fact that a high number came from a small
+   * part of the questions.
+   */
+  caution: string | null;
+};
+
 export type ScoreResult = {
   /** 0–100, or null when nothing has been assessed. */
   score: number | null;
@@ -162,6 +205,8 @@ export type ScoreResult = {
   weightAnswered: number;
   breakdown: BreakdownRow[];
   band: Band | null;
+  /** Derived, never stored: see `Completeness`. */
+  completeness: Completeness;
 };
 
 export type Band = { id: 'low' | 'developing' | 'high'; label: string; hint: string; tone: 'neutral' | 'info' | 'success' };
@@ -178,6 +223,19 @@ export const BANDS: Band[] = [
   { id: 'developing', label: 'Developing opportunity', hint: '40–69. Worth working on; something is still missing.', tone: 'info' },
   { id: 'high', label: 'High readiness', hint: '70–100. Ready to push towards a proposal.', tone: 'success' },
 ];
+
+/** The weight of the whole model. 100 by construction; derived so it cannot drift. */
+export const WEIGHT_TOTAL: number = CRITERIA.reduce((sum, c) => sum + c.weight, 0);
+
+/**
+ * The thresholds behind the "high score, little evidence" caution.
+ *
+ * Two plain numbers rather than a formula, exported so the screens, the tests and the
+ * documentation all read the same values. They are operational defaults chosen to catch the
+ * case the owner would be misled by — a 70+ score from under half the assessment — and they
+ * are not derived from any conversion data, because there is none to derive them from.
+ */
+export const EVIDENCE_CAUTION = { minScore: 70, maxCompletenessPercent: 50 } as const;
 
 export function bandFor(score: number | null): Band | null {
   if (score === null) return null;
@@ -246,6 +304,54 @@ export function score(answersInput: unknown): ScoreResult {
     weightAnswered,
     breakdown,
     band: bandFor(value),
+    completeness: completenessOf({ answered, total: CRITERIA.length, weightAnswered, score: value }),
+  };
+}
+
+/**
+ * How much of the assessment has been done, independent of what it concluded.
+ *
+ * Takes the four facts it needs rather than a whole `ScoreResult`, so it can be called from
+ * a list query that has the counts without rebuilding the breakdown, and so it cannot
+ * accidentally be fed an overridden score: the `score` argument is used only to decide
+ * whether to raise the caution, and the caller passes the **model's** score for that.
+ */
+export function completenessOf(input: {
+  answered: number;
+  total: number;
+  weightAnswered: number;
+  score: number | null;
+}): Completeness {
+  const total = input.total || CRITERIA.length;
+  const weightTotal = WEIGHT_TOTAL;
+  const percent = weightTotal === 0 ? 0 : Math.round((input.weightAnswered / weightTotal) * 100);
+  const state: AssessmentState =
+    input.answered === 0 ? 'unassessed' : input.answered >= total ? 'complete' : 'partial';
+
+  const label =
+    state === 'unassessed'
+      ? 'Not assessed yet'
+      : state === 'complete'
+        ? `All ${total} questions answered · the full assessment`
+        : `${input.answered} of ${total} questions · ${percent}% of the assessment`;
+
+  const caution =
+    state !== 'unassessed' &&
+    input.score !== null &&
+    input.score >= EVIDENCE_CAUTION.minScore &&
+    percent < EVIDENCE_CAUTION.maxCompletenessPercent
+      ? `This score comes from ${percent}% of the assessment. It says the answers so far are good, not that the lead has been assessed.`
+      : null;
+
+  return {
+    state,
+    answered: input.answered,
+    total,
+    weightAnswered: input.weightAnswered,
+    weightTotal,
+    percent,
+    label,
+    caution,
   };
 }
 
@@ -260,9 +366,24 @@ export function suggestedPriority(result: ScoreResult): 'low' | 'normal' | 'high
   return 'normal';
 }
 
-/** How complete the assessment is, for the screens that nudge rather than block. */
+/**
+ * Completeness straight from stored answers, for a list row.
+ *
+ * The score it passes to `completenessOf` is always the **model's** score, computed here
+ * from the answers — never the stored one, which may have been overridden. An override is a
+ * judgement about the conclusion, not an answer to a question, so it can never raise
+ * completeness; that property comes from this one line and is asserted by a test.
+ */
+export function completenessOfAnswers(answersInput: unknown): Completeness {
+  return score(answersInput).completeness;
+}
+
+/**
+ * How complete the assessment is, as one line.
+ *
+ * Kept as a function over the result rather than inlining `result.completeness.label` at
+ * each call site, so the wording stays in this file with the model it describes.
+ */
 export function completeness(result: ScoreResult): string {
-  if (result.answered === 0) return 'Not assessed yet';
-  if (result.answered === result.total) return 'All seven questions answered';
-  return `${result.answered} of ${result.total} questions answered`;
+  return result.completeness.label;
 }

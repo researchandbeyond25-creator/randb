@@ -2,6 +2,7 @@ import { expect, request, test, type APIRequestContext, type BrowserContext, typ
 import path from 'node:path';
 import { adminCookies } from './helpers/session';
 import { captureProjectOnly } from './helpers/project';
+import { requireIsolation } from './helpers/isolation';
 import {
   act as actOn,
   confirmDestructive as confirmOn,
@@ -40,6 +41,9 @@ const IMAGE = path.join(__dirname, 'fixtures', 'gp04-test-swatch.png');
 
 const created: Created[] = [];
 let mediaId = '';
+
+// GP-06 §04.B: this spec creates and publishes CMS records, so it needs a disposable namespace.
+test.beforeAll(async () => { await requireIsolation(() => test.skip()); });
 
 test.describe('GP-04 owner workflow', () => {
   captureProjectOnly();

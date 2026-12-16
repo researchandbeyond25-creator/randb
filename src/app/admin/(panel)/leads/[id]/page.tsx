@@ -20,7 +20,15 @@ import { deleteInquiry } from '@/app/admin/actions';
 import DeleteButton from '@/components/admin/DeleteButton';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
 import Timeline from '@/components/admin/crm/Timeline';
-import { IntentPill, PriorityPill, ProvenancePill, ScoreBadge, SourcePill, StagePill } from '@/components/admin/crm/pills';
+import {
+  CompletenessMeter,
+  IntentPill,
+  PriorityPill,
+  ProvenancePill,
+  ScoreBadge,
+  SourcePill,
+  StagePill,
+} from '@/components/admin/crm/pills';
 import { InlineMessage } from '@/components/admin/kit/feedback';
 import { Panel, PanelHeader } from '@/components/admin/kit/surfaces';
 import { Pill } from '@/components/admin/kit/status';
@@ -235,6 +243,7 @@ export default async function LeadPage({
             <div className="px-5 py-4">
               <div className="mb-4 flex flex-wrap items-center gap-3">
                 <ScoreBadge score={lead.score} source={lead.score_source} size="large" />
+                <CompletenessMeter completeness={assessment.completeness} />
                 {lead.qualified_by_name ? (
                   <span className="text-subtle text-[0.82rem]">
                     Last assessed by {lead.qualified_by_name}
@@ -243,9 +252,22 @@ export default async function LeadPage({
                 ) : null}
               </div>
 
+              {/*
+                Two separate cautions, deliberately not merged. The first is about how much
+                was looked at; the second is about who decided the number. An overridden
+                score does not raise completeness, because completeness is derived from the
+                answers below and an override does not answer anything.
+              */}
+              {assessment.completeness.caution ? (
+                <InlineMessage tone="warning" className="mb-4">
+                  <strong>High score, limited assessment.</strong> {assessment.completeness.caution}
+                </InlineMessage>
+              ) : null}
+
               {lead.score_source === 'override' && lead.score_override_note ? (
                 <InlineMessage tone="warning" className="mb-4">
-                  <strong>Score set by hand.</strong> {lead.score_override_note}
+                  <strong>Score set by hand.</strong> {lead.score_override_note} The assessment below is
+                  unchanged by an override — it still shows {assessment.completeness.percent}% answered.
                 </InlineMessage>
               ) : null}
 
@@ -304,8 +326,10 @@ export default async function LeadPage({
 
                 <p className="text-subtle text-[0.82rem]">
                   An unanswered question is left out of the calculation rather than scored zero, so a partly assessed
-                  lead is not made to look like a poor one. The bands (0–39, 40–69, 70–100) are working defaults, not
-                  conversion probabilities, and a low score never disqualifies a lead by itself.
+                  lead is not made to look like a poor one. Because of that, the score is shown with how much of the
+                  assessment it rests on — {assessment.completeness.label.toLowerCase()} — and the two are separate
+                  numbers on purpose. The bands (0–39, 40–69, 70–100) are working defaults, not conversion
+                  probabilities, and a low score never disqualifies a lead by itself.
                 </p>
 
                 <button type="submit" className="ad-btn ad-btn-primary">

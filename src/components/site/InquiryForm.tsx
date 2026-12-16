@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { IconChat, IconCheck, IconClose, IconFile, IconSend, IconShield, IconUpload } from '@/components/icons';
 import { formatBytes, localizeDigits } from '@/lib/format';
 import { getDict, type Lang } from '@/lib/i18n';
+import { TAG_EVENT } from '@/lib/marketing/browser';
 import { ALLOWED_EXTENSIONS, BUDGET_RANGES, CONTACT_METHODS, MAX_FILES } from '@/lib/options';
 import type { Conversion } from '@/lib/crm/capture';
 import { intentHeadline, intentOf, interestKindLabel } from '@/lib/crm/intents';
@@ -122,6 +123,8 @@ export default function InquiryForm({
         ref?: string;
         message?: string;
         errors?: Record<string, string>;
+        /** Present only when marketing permission is in force. See the inquiry route. */
+        leadEvent?: string | null;
       };
       if (!response.ok || !result.ok) {
         setErrors(result.errors ?? {});
@@ -132,6 +135,26 @@ export default function InquiryForm({
       }
       setRefCode(result.ref ?? '');
       setStatus('done');
+
+      /**
+       * GP-06.3 — tell the advertising runtime that a lead exists.
+       *
+       * The server decides whether there is an id to tell it about: no marketing
+       * permission, no id, nothing dispatched. The id is the same one the Conversions API
+       * delivery carries, so the two surfaces deduplicate. This is an in-page event; the
+       * runtime applies its own per-destination permission before anything is sent.
+       */
+      if (result.leadEvent) {
+        try {
+          window.dispatchEvent(
+            new CustomEvent(TAG_EVENT, {
+              detail: { name: 'lead_created', id: result.leadEvent, props: { locale: lang } },
+            }),
+          );
+        } catch {
+          // A browser without CustomEvent still got its inquiry saved.
+        }
+      }
       formRef.current?.reset();
       setFiles([]);
     } catch {

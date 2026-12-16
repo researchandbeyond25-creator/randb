@@ -89,7 +89,12 @@ describe('finalized policy pages', () => {
       expect(text).not.toMatch(/GDPR|CCPA|ISO ?27001|SOC ?2|HIPAA|certified|registration number/i);
       expect(text).not.toMatch(/Google Analytics|Meta Pixel|gtag|cookie banner/i);
     }
-    expect(body('en', 'privacy')).toMatch(/no analytics, advertising or third-party tracking scripts/i);
+    // GP-06 replaced "nothing is loaded at all" with the statement that is true once optional
+    // tracking exists but stays switched off: nothing optional runs without permission, and no
+    // advertising platform is connected. The disclosure must keep both halves.
+    expect(body('en', 'privacy')).toMatch(/Nothing beyond the strictly necessary runs without your permission/i);
+    expect(body('en', 'privacy')).toMatch(/no visitor identifier is created and nothing is sent to any third party/i);
+    expect(body('en', 'privacy')).toMatch(/No advertising platform connection is switched on at present/i);
     // Attachments stay disabled on the public form, so the policy must not promise them.
     expect(body('en', 'privacy')).toMatch(/accepts no file attachments/i);
   });
@@ -104,16 +109,18 @@ describe('finalized policy pages', () => {
   it('discloses what GP-05 stores about where a lead came from, and the limits on it', () => {
     const privacy = body('en', 'privacy');
     expect(privacy).toMatch(/utm parameters, those five values are stored with your inquiry/i);
-    expect(privacy).toMatch(/the name of the site that referred you/i);
-    expect(privacy).toMatch(/no visitor identifier or profile is created/i);
-    expect(privacy).toMatch(/none of it is reported back to an advertising platform/i);
+    expect(privacy).toMatch(/the name of the referring site/i);
+    // Lead-level campaign fields need no cookie, which is what makes them independent of the
+    // optional visitor tracking GP-06 added.
+    expect(privacy).toMatch(/no cookie is set for that/i);
     // The IP line must stay a rate-limiting statement, never an identity one.
     expect(privacy).toMatch(/never as your identity/i);
 
     const bn = body('bn', 'privacy');
     expect(bn).toMatch(/utm প্যারামিটারসহ/);
-    expect(bn).toMatch(/দর্শনার্থী শনাক্তকারী বা প্রোফাইল তৈরি করা হয় না/);
-    expect(bn).toMatch(/বিজ্ঞাপন প্ল্যাটফর্মে পাঠানো হয় না/);
+    expect(bn).toMatch(/কোনো দর্শনার্থী শনাক্তকারী তৈরি হয় না/);
+    expect(bn).toMatch(/কোনো বিজ্ঞাপন প্ল্যাটফর্মের সংযোগ চালু করা নেই/);
+    expect(bn).toMatch(/এর জন্য কোনো কুকি বসে না/);
   });
 
   it('declares the real hosting, database, storage and email processors', () => {

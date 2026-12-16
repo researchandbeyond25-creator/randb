@@ -263,17 +263,28 @@ for rate limiting, and the open `zod` advisory. See
 > `lead_notifications`, which the original plan did not name but the brief's follow-up and
 > notification-status requirements need.
 
-### Batch 6 — Marketing Attribution & Visitor Intelligence
+### Batch 6 — Marketing & Visitor Intelligence · **COMPLETE (GP-06), awaiting approval**
 
 **Hard dependency (GP-02 correction): consent infrastructure from GP-17 must ship before
-any GP-13 tracking integration begins.** No tag may fire, and no conversion event may be
-sent, before consent is recorded.
+any GP-13 tracking integration begins.** Honoured: GP-06.1 shipped first and its eight-check
+acceptance gate was proved passing before any optional tracking was switched on.
 
-Scope: GP-11, GP-13, remainder of GP-12 (first-touch cookie, session join).
-DB changes: `visitor_sessions`, `visitor_events`; consent state; event-id dedup column.
-Dependencies: Batch 5; GP-17 consent mechanism; **external account approvals.**
-**Exit:** consent recorded before any tag fires; server and browser conversions deduplicated;
-anonymous ids carry no PII.
+Delivered: GP-17 consent prerequisite, GP-11 visitor intelligence, the session-level
+remainder of GP-12, and the GP-13 adapter layer with every destination disabled — including,
+after the owner's correction authorization of 2026-12-16, a functional server delivery transport
+(GAP-06-01) and a consent-controlled browser tag runtime (GAP-06-02), both verified locally
+against intercepted requests and local stub servers, plus two further defects found while
+verifying them: `mode = 'test'` had behaved identically to `disabled`, and no event was mapped
+for any destination because every stored `event_map` was empty.
+DB changes delivered: migrations 0005 (consent), 0006 (visitors, sessions, events, lead
+association, attribution continuity) and 0007 (integrations, deliveries, campaign links) —
+eleven tables, 43 in total, none destructive.
+**Exit, as met:** nothing optional runs before consent; a refusal and a withdrawal both leave
+no identifier; the browser and server conversion paths share a deduplication id; the
+pseudonymous id carries no personal data and is not called anonymous.
+**Not met, and not in scope:** external account approvals, live tag activation and any real
+platform event. Those are production activation steps, listed in
+GP-06-PRODUCTION-ACTIVATION-CHECKLIST.md with their owner, platform, deploy and review gates.
 
 ### Batch 7 — Analytics, SEO, Communication & Security
 

@@ -1,6 +1,7 @@
 ﻿import { expect, test, type Browser, type Page } from '@playwright/test';
 import { adminCookies, ADMIN_EMAIL, ADMIN_PASSWORD } from './helpers/session';
 import { createTestLead, deleteLeadByRef, deleteTestLead, leadByRef } from './helpers/testLead';
+import { requireIsolation } from './helpers/isolation';
 
 /**
  * GP-05 — the owner's path through the CRM, end to end.
@@ -28,6 +29,8 @@ type Cookie = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['coo
 let sessionCookies: Cookie[] = [];
 
 test.beforeAll(async ({ browser, baseURL }) => {
+  // GP-06 §04.B: this spec submits the public form and works a lead through the pipeline.
+  await requireIsolation(() => test.skip());
   if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return;
   sessionCookies = await adminCookies(browser, baseURL);
 });
@@ -180,7 +183,11 @@ test('the owner can work a lead from new to converted, and the history records i
     // Two of seven answered and both good: a high score, not a low one, because an
     // unanswered question is left out of the calculation rather than counted against it.
     await expect(page.getByText('Score 100').first()).toBeVisible();
-    await expect(page.getByText('2 of 7 questions answered').first()).toBeVisible();
+    // The completeness line as the panel actually words it: how many questions, and what
+    // share of the weighted assessment they represent. The percentage is not pinned here —
+    // it follows the criteria weights, and asserting it would turn a weight change into a
+    // failure of this workflow test rather than of the scoring unit tests that own it.
+    await expect(page.getByText(/2 of 7 questions · \d+% of the assessment/).first()).toBeVisible();
     await expect(page.getByText('High readiness').first()).toBeVisible();
 
     // --- override, with a reason ---------------------------------------------------

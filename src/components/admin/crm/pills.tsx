@@ -1,7 +1,7 @@
 import { PROVENANCE_LABELS, PROVENANCE_MEANING, SOURCE_LABELS, type LeadSource, type Provenance } from '@/lib/crm/attribution';
 import { intentLabel } from '@/lib/crm/intents';
 import { PRIORITIES, stageOf } from '@/lib/crm/lifecycle';
-import { bandFor } from '@/lib/crm/scoring';
+import { bandFor, type Completeness } from '@/lib/crm/scoring';
 import { Pill } from '@/components/admin/kit/status';
 
 /**
@@ -63,6 +63,52 @@ export function ScoreBadge({
       </span>
       {band ? <Pill tone={band.tone}>{band.label}</Pill> : null}
       {source === 'override' ? <Pill tone="warning">Overridden</Pill> : null}
+    </span>
+  );
+}
+
+/**
+ * How much of the assessment has been done — the number beside the score, not part of it.
+ *
+ * GP-06. The score answers "how good does this look"; this answers "on how much evidence".
+ * Keeping them visually separate is the whole point: merging them into one figure would
+ * recreate exactly the ambiguity the measure exists to remove.
+ *
+ * The bar is decorative — every value it shows is also in the text, so nothing depends on
+ * colour or on seeing the fill.
+ */
+export function CompletenessMeter({
+  completeness,
+  showBar = true,
+}: {
+  completeness: Completeness;
+  showBar?: boolean;
+}) {
+  const { state, percent, answered, total } = completeness;
+  if (state === 'unassessed') {
+    return <Pill tone="neutral">No questions answered</Pill>;
+  }
+  const tone = state === 'complete' ? 'success' : percent >= 50 ? 'info' : 'warning';
+  return (
+    <span className="inline-flex items-center gap-2" title={completeness.label}>
+      <Pill tone={tone}>
+        {answered}/{total} assessed · {percent}%
+      </Pill>
+      {showBar ? (
+        <span
+          aria-hidden="true"
+          className="inline-block h-1.5 w-16 overflow-hidden rounded-full"
+          style={{ background: 'var(--rb-ad-line)' }}
+        >
+          <span
+            className="block h-full rounded-full"
+            style={{
+              width: `${Math.max(4, percent)}%`,
+              background: state === 'complete' ? 'var(--rb-ok, #16a34a)' : 'var(--rb-signal-500, #2563eb)',
+            }}
+          />
+        </span>
+      ) : null}
     </span>
   );
 }

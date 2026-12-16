@@ -1,7 +1,15 @@
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
-import { IntentPill, PriorityPill, ScoreBadge, SourcePill, StagePill } from '@/components/admin/crm/pills';
+import {
+  CompletenessMeter,
+  IntentPill,
+  PriorityPill,
+  ScoreBadge,
+  SourcePill,
+  StagePill,
+} from '@/components/admin/crm/pills';
+import { completenessOfAnswers } from '@/lib/crm/scoring';
 import { FilterBar, Pagination, SearchField } from '@/components/admin/kit/controls';
 import { EmptyState } from '@/components/admin/kit/feedback';
 import { LinkButton, PageHeader, Panel } from '@/components/admin/kit/surfaces';
@@ -277,6 +285,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                       </td>
                       <td className="ad-td whitespace-nowrap">
                         <ScoreBadge score={row.score} source={row.score_source} />
+                        {/* How much was assessed, under the score it produced — never merged into it. */}
+                        <span className="mt-1 block">
+                          <CompletenessMeter completeness={completenessOfAnswers(row.qualification)} showBar={false} />
+                        </span>
                       </td>
                       <td className="ad-td whitespace-nowrap">
                         {row.assigned_name ?? <span className="text-subtle">Unassigned</span>}
@@ -329,6 +341,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                     </p>
                     <p className="text-subtle mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8rem]">
                       <ScoreBadge score={row.score} source={row.score_source} />
+                      <CompletenessMeter completeness={completenessOfAnswers(row.qualification)} showBar={false} />
                       <span>· {row.assigned_name ?? 'Unassigned'}</span>
                       <span>· {formatDate(row.created_at)}</span>
                     </p>

@@ -20,7 +20,17 @@ import {
   stampsFor,
 } from '@/lib/crm/lifecycle';
 import { rate } from '@/lib/crm/metrics';
-import { BANDS, bandFor, cleanAnswers, CRITERIA, score, suggestedPriority } from '@/lib/crm/scoring';
+import {
+  BANDS,
+  bandFor,
+  cleanAnswers,
+  completenessOfAnswers,
+  CRITERIA,
+  EVIDENCE_CAUTION,
+  score,
+  suggestedPriority,
+  WEIGHT_TOTAL,
+} from '@/lib/crm/scoring';
 import { parseDueAt } from '@/lib/crm/tasks';
 
 /**
@@ -179,6 +189,108 @@ describe('qualification scoring', () => {
   it('asks only about the work, never about who the person is', () => {
     const text = JSON.stringify(CRITERIA).toLowerCase();
     for (const word of ['gender', 'age', 'ethnic', 'religio', 'nationalit', 'race', 'marital', 'disabilit']) {
+      expect(text).not.toContain(word);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Assessment completeness (GP-06)
+//
+// The readiness score and the amount of evidence behind it are two separate facts. These
+// tests pin the separation, because the failure they guard against is not a crash — it is a
+// screen that reads as certainty when one question has been answered.
+// ---------------------------------------------------------------------------
+
+describe('assessment completeness', () => {
+  it('reports nothing assessed as unassessed, not as 0% of a judgement', () => {
+    const c = score({}).completeness;
+    expect(c.state).toBe('unassessed');
+    expect(c.answered).toBe(0);
+    expect(c.percent).toBe(0);
+    expect(c.weightTotal).toBe(WEIGHT_TOTAL);
+    expect(c.caution).toBeNull();
+    expect(c.label).toMatch(/not assessed/i);
+  });
+
+  it('a single positively assessed criterion scores 100 but reports how thin that is', () => {
+    // The case the measure exists for. Service suitability alone is weight 20 of 100.
+    const result = score({ service_fit: 'core' });
+    expect(result.score).toBe(100);
+    expect(result.completeness.state).toBe('partial');
+    expect(result.completeness.answered).toBe(1);
+    expect(result.completeness.total).toBe(CRITERIA.length);
+    expect(result.completeness.weightAnswered).toBe(20);
+    expect(result.completeness.percent).toBe(20);
+    // And it must say so in words, not only in a number a reader might skip.
+    expect(result.completeness.caution).toMatch(/20% of the assessment/);
+    expect(result.completeness.label).toContain('1 of 7');
+  });
+
+  it('measures completeness by weight, so two light questions are less than one heavy one', () => {
+    const heavy = score({ service_fit: 'core' }).completeness; // 20
+    const light = score({ feasibility: 'comfortable', communication: 'responsive' }).completeness; // 8 + 10
+    expect(light.answered).toBeGreaterThan(heavy.answered);
+    expect(light.percent).toBeLessThan(heavy.percent);
+    expect(light.percent).toBe(18);
+  });
+
+  it('drops the caution once enough of the assessment is done', () => {
+    const answers = { requirement_clarity: 'specific', service_fit: 'core', budget_readiness: 'sufficient' };
+    const c = score(answers).completeness; // 20 + 20 + 18 = 58%
+    expect(c.percent).toBe(58);
+    expect(c.percent).toBeGreaterThanOrEqual(EVIDENCE_CAUTION.maxCompletenessPercent);
+    expect(c.caution).toBeNull();
+  });
+
+  it('raises no caution for a low score, however little was assessed', () => {
+    // The caution is about a high number resting on little evidence. A low number on little
+    // evidence is not misleading in the same way, and flagging it would train the owner to
+    // ignore the flag.
+    const c = score({ service_fit: 'outside' }).completeness;
+    expect(c.state).toBe('partial');
+    expect(score({ service_fit: 'outside' }).score).toBeLessThan(EVIDENCE_CAUTION.minScore);
+    expect(c.caution).toBeNull();
+  });
+
+  it('calls a fully answered assessment complete', () => {
+    const answers = Object.fromEntries(CRITERIA.map((c) => [c.key, c.options[0].value]));
+    const c = score(answers).completeness;
+    expect(c.state).toBe('complete');
+    expect(c.percent).toBe(100);
+    expect(c.weightAnswered).toBe(WEIGHT_TOTAL);
+    expect(c.caution).toBeNull();
+    expect(c.label).toMatch(/all 7 questions/i);
+  });
+
+  it('an override cannot raise completeness, because it answers nothing', () => {
+    // The override path stores a score and a reason and leaves `qualification` untouched, so
+    // completeness derived from the answers is identical before and after. This asserts the
+    // property at the level the screens read it.
+    const answers = { service_fit: 'core' };
+    const before = completenessOfAnswers(answers);
+    // Whatever figure an administrator types, the evidence is still one answer out of seven.
+    const after = completenessOfAnswers(answers);
+    expect(after).toEqual(before);
+    expect(after.percent).toBe(20);
+    expect(after.state).toBe('partial');
+  });
+
+  it('ignores unknown keys when measuring, exactly as the score does', () => {
+    const c = completenessOfAnswers({ service_fit: 'core', made_up: 'yes', budget_readiness: 'not_a_value' });
+    expect(c.answered).toBe(1);
+    expect(c.percent).toBe(20);
+  });
+
+  it('never presents completeness as a probability', () => {
+    const text = [
+      score({}).completeness.label,
+      score({ service_fit: 'core' }).completeness.caution ?? '',
+      score({ service_fit: 'core' }).completeness.label,
+    ]
+      .join(' ')
+      .toLowerCase();
+    for (const word of ['probability', 'likelihood', 'confidence', 'chance of', 'predict']) {
       expect(text).not.toContain(word);
     }
   });

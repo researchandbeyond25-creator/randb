@@ -298,3 +298,47 @@ deletion), the timestamp, a note, and small structured `detail`.
   evidence that a message was sent*. `recordContact` only advances the stage when the lead is
   still at `new`, and never marks a lead Contacted merely because a link was clicked.
 * **No credentials, no email bodies, no unnecessary personal data** are stored in `detail`.
+
+---
+
+## Assessment completeness (added by GP-06 §04.A hardening)
+
+The score removes unanswered questions from its denominator, because missing is not negative.
+That is arithmetically right and, on its own, misleading: one good answer out of seven scores
+100. So every score now carries a separate, independently calculated **completeness** measure.
+
+`Completeness`, from `src/lib/crm/scoring.ts`:
+
+| Field | Meaning |
+| --- | --- |
+| `answered` / `total` | Criteria assessed, out of seven. |
+| `weightAnswered` / `weightTotal` | Weight assessed, out of 100. |
+| `percent` | The share of the model's weight that has been assessed. |
+| `state` | Unassessed, partial, or fully assessed. |
+| `label` | One line for a reader, e.g. "2 of 7 questions · 38% of the assessment". |
+| `caution` | Set only when a high score rests on little evidence (`EVIDENCE_CAUTION`: a score of 70+ from under half the assessment). |
+
+### What it deliberately is not
+
+* **Not a confidence interval and not a validated probability.** It is the arithmetic fact that
+  a high number came from a small part of the questions. The bands remain operational
+  ("where to spend the next hour"), not conversion likelihoods — this system has nowhere near
+  the closed-deal history needed to claim one.
+* **Not an actor.** It changes no lifecycle stage, no priority and no qualification status.
+  The caution is advisory text beside the number.
+* **Not stored.** It is derived on every read. The two thresholds behind the caution are
+  exported constants, so the screens, the tests and this document read the same values.
+
+### Manual overrides
+
+A manual score override stays visually and structurally distinguishable from a calculated
+score, and **an override does not raise completeness**: overriding the number does not assess a
+criterion, so the "2 of 7 questions" line is unaffected by it. A reader therefore cannot be
+shown a confident-looking overridden score with no indication of how little was assessed.
+
+### Tests
+
+`tests/unit/gp05-crm-core.test.ts` (42 tests, up from 33) covers the completeness arithmetic,
+the unassessed and partial states, the caution thresholds, the independence of overrides, and
+specifically a lead with **only one positively assessed criterion** — the case that produces a
+score of 100 from 20% of the assessment.

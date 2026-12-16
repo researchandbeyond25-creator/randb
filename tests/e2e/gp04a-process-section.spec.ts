@@ -2,6 +2,7 @@ import { expect, request, test, type APIRequestContext, type BrowserContext, typ
 import { adminCookies } from './helpers/session';
 import { captureProjectOnly } from './helpers/project';
 import { publicBody as bodyOf } from './helpers/cms';
+import { requireIsolation } from './helpers/isolation';
 
 /**
  * GP-04A-R FIX-04 — the "How it works" section is owner content now.
@@ -28,6 +29,9 @@ const ORIGINAL = [
   { en: 'Start the work', bn: 'কাজ শুরু' },
   { en: 'Delivery and revisions', bn: 'ডেলিভারি ও সংশোধন' },
 ];
+
+// GP-06 §04.B: this spec edits process steps and site settings, so it needs a disposable namespace.
+test.beforeAll(async () => { await requireIsolation(() => test.skip()); });
 
 test.describe('GP-04A-R process section CMS control', () => {
   captureProjectOnly();

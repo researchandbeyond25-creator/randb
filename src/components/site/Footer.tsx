@@ -7,6 +7,7 @@ import {
   IconPin,
   IconSend,
 } from "@/components/icons";
+import { ConsentPreferencesButton } from "@/components/site/consent/ConsentBanner";
 import { telegramLink, whatsappLink } from "@/lib/format";
 import { getDict, homePath, type Lang } from "@/lib/i18n";
 import type { Cta } from "@/lib/content/types";
@@ -313,6 +314,18 @@ export default function Footer({
                 {item.label}
               </a>
             ))}
+            <a
+              className="inline-flex min-h-9 items-center text-white/60 underline transition-colors hover:text-white"
+              href={policyBase + "/cookies" + campaign}
+            >
+              {lang === "bn" ? "কুকি নীতি" : "Cookie Policy"}
+            </a>
+            {/* GP-06.1: reopening the preferences is a requirement, not a convenience —
+                a decision that cannot be changed is not a decision. */}
+            <ConsentPreferencesButton
+              label={t.consent.manage}
+              className="inline-flex min-h-9 items-center text-white/60 underline transition-colors hover:text-white"
+            />
           </nav>
         </div>
       </div>

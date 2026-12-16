@@ -1,14 +1,14 @@
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
-import { PriorityPill, ScoreBadge, StagePill } from '@/components/admin/crm/pills';
+import { CompletenessMeter, PriorityPill, ScoreBadge, StagePill } from '@/components/admin/crm/pills';
 import { FilterBar, Pagination } from '@/components/admin/kit/controls';
 import { EmptyState, InlineMessage } from '@/components/admin/kit/feedback';
 import { MetricCard } from '@/components/admin/kit/MetricCard';
 import { LinkButton, PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
 import { listLeads, PAGE_SIZE, QUALIFICATION_FILTERS } from '@/lib/crm/leads';
 import { snapshot } from '@/lib/crm/metrics';
-import { BANDS, CRITERIA } from '@/lib/crm/scoring';
+import { BANDS, completenessOfAnswers, CRITERIA, EVIDENCE_CAUTION } from '@/lib/crm/scoring';
 import { formatDate } from '@/lib/format';
 
 /**
@@ -109,6 +109,7 @@ export default async function QualificationPage({ searchParams }: { searchParams
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       <ScoreBadge score={row.score} source={row.score_source} />
+                      <CompletenessMeter completeness={completenessOfAnswers(row.qualification)} />
                       <PriorityPill priority={row.priority} />
                       <StagePill stage={row.stage} />
                     </div>
@@ -179,11 +180,35 @@ export default async function QualificationPage({ searchParams }: { searchParams
             ))}
           </ul>
         </div>
+
+        {/*
+          The second number, explained where the first one is. Added in GP-06 because a
+          score of 100 from one answer is arithmetically correct and practically misleading,
+          and the honest fix is a separate measure rather than a quieter score.
+        */}
+        <div className="px-5 py-4" style={{ borderTop: '1px solid var(--rb-ad-line)' }}>
+          <p className="text-heading text-[0.88rem] font-semibold">Assessment completeness</p>
+          <p className="text-muted mt-1.5 text-[0.86rem]">
+            Beside every score is how much of the assessment it rests on — the share of the {weightTotal} points of
+            weight that have actually been answered, and the number of questions. It is measured by weight, not by
+            question count, because the questions are not equal: service suitability is worth 20 and feasibility 8.
+          </p>
+          <p className="text-muted mt-1.5 text-[0.86rem]">
+            A score of {EVIDENCE_CAUTION.minScore} or more built on less than {EVIDENCE_CAUTION.maxCompletenessPercent}%
+            of the assessment is flagged on the lead as <em>high score, limited assessment</em>. That is a statement
+            about how much was looked at, not a confidence interval and not a probability. It changes no stage, no
+            priority and no status.
+          </p>
+          <p className="text-subtle mt-1.5 text-[0.84rem]">
+            Setting a score by hand does not raise completeness. An override is a judgement about the conclusion, not an
+            answer to a question.
+          </p>
+        </div>
       </Panel>
 
       <InlineMessage tone="info" className="mt-5">
         An unanswered question is left out of the calculation rather than counted against the lead, so a lead assessed
-        on two questions out of seven shows a score next to &ldquo;2 of 7 answered&rdquo; instead of looking weak. The
+        on two questions out of seven shows a score next to &ldquo;2 of 7 assessed&rdquo; instead of looking weak. The
         weights live in one file and changing a number there changes every score and breakdown.
       </InlineMessage>
     </>

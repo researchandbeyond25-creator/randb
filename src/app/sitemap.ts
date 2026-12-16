@@ -68,5 +68,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...collection('case-studies', caseStudies),
     ...pair(policyPath('bn', 'privacy'), 'yearly', 0.3),
     ...pair(policyPath('bn', 'terms'), 'yearly', 0.3),
+    ...pair(policyPath('bn', 'cookies'), 'yearly', 0.3),
   ];
 }

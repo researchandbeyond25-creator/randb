@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { recordLeadEvent } from '@/lib/analytics/record';
+import { deliverLeadEvent, storedConsentForLead } from '@/lib/marketing/transport';
 import { requireAdmin, type Admin } from '@/lib/auth';
 import { queryOne, transaction } from '@/lib/db';
 import { recordActivity, type ActivityType } from '@/lib/crm/activity';
@@ -153,6 +155,37 @@ export async function changeStage(form: FormData) {
     if (extra) await recordActivity({ inquiryId: id, type: extra, actor: admin, note: reason, detail }, db);
   });
 
+  /**
+   * GP-06.2 — the lifecycle events the funnel reads.
+   *
+   * Outside the transaction and after it, because the stage change is the fact and the
+   * analytics row is a copy of it: a failure to write the copy must not roll back the
+   * change the administrator just made. Recorded only for a lead that has a consented
+   * visitor behind it, and idempotent on the lead id, so passing through 'qualified' twice
+   * still counts once.
+   */
+  if (stamps.qualified_at) await recordLeadEvent('lead_qualified', id).catch(() => false);
+  if (stamps.converted_at) await recordLeadEvent('lead_converted', id).catch(() => false);
+
+  /**
+   * GP-06.3 — server-side delivery of an administrator's lifecycle decision.
+   *
+   * The permission consulted is the visitor's, read from their stored receipt, not the
+   * administrator's own cookie. A lead whose visitor refused marketing, or withdrew it
+   * later, produces a recorded 'skipped' outcome and no request.
+   */
+  if (stamps.qualified_at || stamps.converted_at) {
+    const consent = await storedConsentForLead(id).catch(() => null);
+    if (consent) {
+      if (stamps.qualified_at) {
+        await deliverLeadEvent('lead_qualified', id, consent, { maxAttempts: 1 }).catch(() => []);
+      }
+      if (stamps.converted_at) {
+        await deliverLeadEvent('lead_converted', id, consent, { maxAttempts: 1 }).catch(() => []);
+      }
+    }
+  }
+
   revalidateLead(id);
   redirect(back(id, { saved: `Moved to ${stageLabel(to)}` }));
 }
@@ -283,6 +316,10 @@ export async function saveQualification(form: FormData) {
           score: result.score,
           answered: result.answered,
           of: result.total,
+          // How much of the assessment the score rested on at the time, so the history
+          // answers "what did we actually know then" and not only "what did it score".
+          completeness_percent: result.completeness.percent,
+          assessment_state: result.completeness.state,
           band: result.band?.label ?? null,
           suggested_priority: suggestedPriority(result),
         },
@@ -306,20 +343,31 @@ export async function overrideScore(form: FormData) {
   if (reason.length < 3) fail(id, 'Say briefly why you are overriding the score.');
 
   await transaction(async (db) => {
-    await db.query(
+    // `qualification` is deliberately not touched. An override replaces the conclusion, not
+    // the evidence: the answers stay exactly as they were, which is what keeps assessment
+    // completeness honest — overriding a score can never make a lead look better assessed.
+    const current = await db.query<{ qualification: Record<string, unknown> }>(
       `UPDATE inquiries
           SET score = $1, score_source = 'override', score_override_note = $2,
               qualified_by = $3, updated_at = now()
-        WHERE id = $4`,
+        WHERE id = $4
+        RETURNING qualification`,
       [Number(raw), reason, admin.id, id],
     );
+    const evidence = scoreOf(current.rows[0]?.qualification ?? {});
     await recordActivity(
       {
         inquiryId: id,
         type: 'qualification_updated',
         actor: admin,
         note: reason,
-        detail: { score: Number(raw), override: true },
+        detail: {
+          score: Number(raw),
+          override: true,
+          model_score: evidence.score,
+          completeness_percent: evidence.completeness.percent,
+          assessment_state: evidence.completeness.state,
+        },
       },
       db,
     );

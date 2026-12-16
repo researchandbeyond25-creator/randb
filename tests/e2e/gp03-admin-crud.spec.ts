@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { adminCookies, ADMIN_EMAIL, ADMIN_PASSWORD } from './helpers/session';
 import { isCaptureProject } from './helpers/project';
 import { createTestInquiry, deleteTestInquiry } from './helpers/testInquiry';
+import { requireIsolation } from './helpers/isolation';
 
 /**
  * GP-03 — the redesigned forms still create, edit and delete.
@@ -43,6 +44,12 @@ type Cookie = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['coo
 let sessionCookies: Cookie[] = [];
 
 test.beforeAll(async ({ browser, baseURL }, testInfo) => {
+  /**
+   * GP-06 §04.B. This file is the one that leaked: it creates FAQs through the admin UI,
+   * so an interrupted run leaves rows nobody asked for in whatever database the panel is
+   * pointed at. It now runs only against a disposable namespace.
+   */
+  await requireIsolation(() => test.skip());
   // The scope modifier above skips the tests but not this hook.
   if (!isCaptureProject(testInfo.project.name)) return;
   if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return;

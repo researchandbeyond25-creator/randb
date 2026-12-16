@@ -112,12 +112,21 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Marketing and Growth',
     icon: 'chart',
     items: [
-      // Both are backed by real lead-level records. Campaign reporting stops where the
-      // data does: lead counts per campaign, and no spend, clicks or return on ad spend.
-      { label: 'Lead Attribution', href: '/admin/marketing/attribution', status: 'ready' },
+      // Every entry here is a route that exists. Campaign reporting stops where the data
+      // does: lead and session counts per campaign, and no spend, clicks or return on ad
+      // spend, because this system has no authorized source for those.
+      { label: 'Marketing Overview', href: '/admin/marketing', status: 'ready', exact: true },
+      { label: 'Acquisition', href: '/admin/marketing/acquisition', status: 'ready' },
       { label: 'Campaign Performance', href: '/admin/marketing/campaigns', status: 'ready' },
-      { label: 'Tracking Integrations', status: 'planned', batch: 'GP-13' },
-      { label: 'Analytics', status: 'planned', batch: 'GP-14' },
+      { label: 'Landing Pages', href: '/admin/marketing/landing-pages', status: 'ready' },
+      { label: 'Conversion Funnel', href: '/admin/marketing/funnel', status: 'ready' },
+      { label: 'Lead Attribution', href: '/admin/marketing/attribution', status: 'ready' },
+      { label: 'Campaign Link Generator', href: '/admin/marketing/links', status: 'ready' },
+      { label: 'Tracking Diagnostics', href: '/admin/marketing/diagnostics', status: 'ready' },
+      { label: 'Tracking Integrations', href: '/admin/marketing/integrations', status: 'ready' },
+      // GP-06.1. Consent comes before anything it gates in the code; in the menu it sits
+      // last because it is configured once, not read daily.
+      { label: 'Consent and Privacy', href: '/admin/marketing/consent', status: 'ready' },
       { label: 'SEO', status: 'planned', batch: 'GP-15' },
     ],
   },

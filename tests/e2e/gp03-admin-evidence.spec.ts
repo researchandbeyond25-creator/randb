@@ -116,12 +116,20 @@ for (const theme of ['light', 'dark'] as const) {
       await context.addCookies(sessionCookies);
       const page = await context.newPage();
 
-      // The detail shot needs a real record; skip it when the table is empty.
+      /**
+       * The detail shot needs a real record; skip it when the table is empty.
+       *
+       * The timeout is the whole point. `getAttribute` auto-waits for its element, so on a
+       * database with no leads — which is every disposable namespace — the unbounded form
+       * waited out the entire test and the `catch` ran far too late to mean "the table is
+       * empty". Against the owner's own database the link exists and it returned at once,
+       * so the fault only ever appeared under isolation, which is where this suite now runs.
+       */
       await page.goto('/admin/leads', { waitUntil: 'load' });
       const firstInquiryHref = await page
         .locator('a[href^="/admin/leads/"]:not([href*="pipeline"]):not([href*="qualification"]):not([href*="follow-ups"])')
         .first()
-        .getAttribute('href')
+        .getAttribute('href', { timeout: 5_000 })
         .catch(() => null);
 
       for (const shot of SHOTS) {

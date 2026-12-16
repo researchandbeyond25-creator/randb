@@ -200,8 +200,11 @@ export default async function AttributionPage({ searchParams }: { searchParams: 
       </div>
 
       <InlineMessage tone="info" className="mt-6">
-        Attribution is a property of each lead, captured from the request that created it. There is no cookie, no
-        visitor identifier, no cross-session stitching and no third-party tag anywhere on the public site.
+        Attribution on this page is a property of each lead, captured from the request that created it, and it works
+        whether or not the visitor permitted anything optional. GP-06 added first-party session tracking on top of it:
+        a pseudonymous visitor identifier exists only for a visitor who permitted analytics, and no third-party tag is
+        loaded on the public site while every destination stays disabled. Session-level figures are on Acquisition; the
+        counts here are leads.
       </InlineMessage>
     </>
   );
