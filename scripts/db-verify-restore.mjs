@@ -47,11 +47,19 @@ import pg from 'pg';
  * `campaign_links` from 0007. 0006 also adds columns to `lead_attribution`, which does not
  * move this number.
  *
+ * GP-07 adds fifteen, making 58: `admin_roles`, `admin_permissions`,
+ * `admin_role_permissions`, `admin_audit_log` from 0008; `email_templates`,
+ * `email_template_revisions`, `lead_communications`, `admin_notifications`,
+ * `admin_notification_reads` from 0009; `seo_defaults`, `seo_pages`, `url_redirects`,
+ * `url_redirect_revisions` from 0010; `rate_limit_buckets`, `retention_policies` from 0011.
+ * 0010 also adds columns to the four entity tables and 0012 widens one CHECK, neither of
+ * which moves this number.
+ *
  * Kept as an explicit constant rather than read from the dump: the point is to notice when
  * a restore produces a different schema from the one this release expects, and a
  * self-derived figure could not notice anything.
  */
-const EXPECTED_TABLES = 43;
+const EXPECTED_TABLES = 58;
 
 function backupDir() {
   if (process.env.RB_BACKUP_DIR) return process.env.RB_BACKUP_DIR;
@@ -294,12 +302,14 @@ try {
   const derivatives = await one(
     `SELECT count(*)::int AS col
        FROM information_schema.columns
-      WHERE table_name = 'media_assets' AND column_name = 'derivatives' AND data_type = 'jsonb'`,
+      WHERE table_schema = 'public' AND table_name = 'media_assets'
+        AND column_name = 'derivatives' AND data_type = 'jsonb'`,
   );
   const derivativesCheck = await one(
     `SELECT count(*)::int AS con
        FROM pg_constraint
-      WHERE conrelid = 'media_assets'::regclass AND conname = 'media_assets_derivatives_is_array'`,
+      WHERE conrelid = 'public.media_assets'::regclass
+        AND conname = 'media_assets_derivatives_is_array'`,
   );
   if (derivatives.col === 1 && derivativesCheck.con === 1) {
     ok('media rendition column', 'media_assets.derivatives jsonb, array-only constraint present');
@@ -345,6 +355,89 @@ try {
   const tms = await one(`SELECT count(*)::int AS n FROM testimonials`);
   const inq = await one(`SELECT count(*)::int AS n FROM inquiries`);
   ok('representative content', `${faqs.n} faqs, ${tms.n} testimonials, ${inq.n} inquiries`);
+
+  // GP-07.6: the authorization and audit structures are the part of this schema whose
+  // loss would be silent — a restored copy missing the owner guard still starts, still
+  // serves, and only fails the day somebody demotes the last owner. So they are checked
+  // by name rather than inferred from the table count.
+  const owners = await one(
+    `SELECT count(*)::int AS roles,
+            count(*) FILTER (WHERE is_owner)::int AS owner_roles
+       FROM admin_roles`,
+  );
+  const ownerAdmins = await one(
+    `SELECT count(*)::int AS n
+       FROM admins a JOIN admin_roles r ON r.id = a.role_id
+      WHERE r.is_owner AND a.disabled_at IS NULL`,
+  );
+  if (owners.owner_roles === 1 && ownerAdmins.n >= 1) {
+    ok('owner role restored', `${owners.roles} roles, exactly 1 owner role, ${ownerAdmins.n} active owner`);
+  } else {
+    bad('owner role restored', `${owners.owner_roles} owner role(s), ${ownerAdmins.n} active owner(s)`);
+  }
+
+  const perms = await one(
+    `SELECT (SELECT count(*)::int FROM admin_permissions) AS permissions,
+            (SELECT count(*)::int FROM admin_role_permissions) AS grants`,
+  );
+  if (perms.permissions > 0 && perms.grants > 0) {
+    ok('permission registry restored', `${perms.permissions} permissions, ${perms.grants} role grants`);
+  } else {
+    bad('permission registry restored', `${perms.permissions} permissions, ${perms.grants} grants`);
+  }
+
+  const guards = await all(
+    `SELECT tgname FROM pg_trigger
+      WHERE NOT tgisinternal
+        AND tgname IN ('admins_last_owner_guard', 'admin_roles_owner_guard',
+                       'admin_audit_no_update', 'admin_audit_no_delete')
+      ORDER BY tgname`,
+  );
+  if (guards.length === 4) {
+    ok('authorization guards restored', guards.map((g) => g.tgname).join(', '));
+  } else {
+    bad('authorization guards restored', `found ${guards.length} of 4: ${guards.map((g) => g.tgname).join(', ') || 'none'}`);
+  }
+
+  // The audit table must still refuse an UPDATE in the restored copy. Proving it costs
+  // one rejected statement inside a transaction that is rolled back either way, so the
+  // restored data is left exactly as the dump had it.
+  const auditRows = await one(`SELECT count(*)::int AS n FROM admin_audit_log`);
+  if (auditRows.n === 0) {
+    ok('audit trail append-only', 'no rows to attempt an update on; the two guard triggers above are present');
+  } else {
+    let refused = false;
+    try {
+      await client.query('BEGIN');
+      await client.query(`UPDATE admin_audit_log SET action = action WHERE id = (SELECT min(id) FROM admin_audit_log)`);
+    } catch {
+      refused = true;
+    } finally {
+      await client.query('ROLLBACK');
+    }
+    if (refused) ok('audit trail append-only', 'an UPDATE against the restored audit log was refused');
+    else bad('audit trail append-only', 'the restored audit log accepted an UPDATE');
+  }
+
+  // A representative reporting query: the same shape the GP-07 report screens run — a
+  // bounded, grouped read over the lead tables. It is checked for being answerable, not
+  // for a particular number, because a restored copy legitimately holds whatever the
+  // dump held.
+  try {
+    const report = await all(
+      `SELECT COALESCE(i.stage, 'unknown') AS stage, count(*)::int AS n
+         FROM inquiries i
+        WHERE i.created_at >= now() - interval '400 days'
+        GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20`,
+    );
+    const seo = await one(`SELECT count(*)::int AS n FROM seo_pages WHERE in_sitemap AND NOT noindex`);
+    ok(
+      'representative reporting query',
+      `lead stages answerable (${report.map((r) => `${r.stage}=${r.n}`).join(', ') || 'no rows in window'}), ${seo.n} sitemap-eligible seo_pages`,
+    );
+  } catch (err) {
+    bad('representative reporting query', err.message.split('\n')[0]);
+  }
 
   const mig = await all(`SELECT version, name, checksum FROM schema_migrations ORDER BY version`);
   if (mig.length > 0) ok('migration history restored', mig.map((m) => `${m.version}:${m.name}@${m.checksum}`).join(', '));

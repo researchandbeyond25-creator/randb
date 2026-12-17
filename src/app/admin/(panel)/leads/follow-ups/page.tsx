@@ -1,5 +1,6 @@
+import { requirePermission } from '@/lib/access/guard';
+import { aggregateScopeClause } from '@/lib/access/session';
 import Link from 'next/link';
-import { requireAdmin } from '@/lib/auth';
 import { cancelTask, completeTask, rescheduleTask } from '@/app/admin/crm-actions';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
 import { StagePill } from '@/components/admin/crm/pills';
@@ -28,14 +29,19 @@ import { formatDateTime } from '@/lib/format';
 type Query = { view?: string; mine?: string; saved?: string; error?: string };
 
 export default async function FollowUpsPage({ searchParams }: { searchParams: Promise<Query> }) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission('leads.view');
   const params = await searchParams;
   const view: TaskView = isTaskView(params.view) ? params.view : 'today';
   const mine = params.mine === '1';
 
+  // GP-08.1 — a follow-up names its lead and the customer on it, so both the list and its
+  // counts are taken inside this administrator's record scope unless they hold
+  // `dashboard.company_metrics`.
+  const scope = aggregateScopeClause(admin, 'i', 1);
+
   const [tasks, counts, dueDefault] = await Promise.all([
-    listTasks(view, { ownerId: admin.id, mineOnly: mine }),
-    taskCounts(admin.id),
+    listTasks(view, { ownerId: admin.id, mineOnly: mine, scope }),
+    taskCounts(admin.id, scope),
     defaultDueAt(),
   ]);
 

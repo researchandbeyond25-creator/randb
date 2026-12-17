@@ -1,5 +1,5 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
-import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/admin/Flash';
 import { PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
 import { Pill } from '@/components/admin/kit/status';
@@ -53,7 +53,7 @@ function hrefWith(current: Params, patch: Partial<Params>): string {
 }
 
 export default async function MediaLibraryPage({ searchParams }: { searchParams: Promise<Params> }) {
-  await requireAdmin();
+  await requirePermission('media.view');
   const params = await searchParams;
   const view = params.view === 'list' ? 'list' : 'grid';
   const page = Number(params.page) || 1;

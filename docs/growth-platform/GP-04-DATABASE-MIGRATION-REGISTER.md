@@ -35,7 +35,7 @@ $ npm run db:migrate
 ✔ Database is up to date.
 ```
 
-`schema_migrations` holds seven rows:
+`schema_migrations` holds twelve rows:
 
 | Version | Name | Checksum | Applied | Batch |
 | --- | --- | --- | --- | --- |
@@ -46,15 +46,47 @@ $ npm run db:migrate
 | `0005` | `consent-and-privacy` | `5c0696d83790bbcc` | 2026-12-14 | GP-06.1 |
 | `0006` | `visitor-intelligence` | `b407a773b52a7408` | 2026-12-14 | GP-06.2 |
 | `0007` | `marketing-integrations` | `245aa0b8111bddf4` | 2026-12-14 | GP-06.3 |
+| `0008` | `identity-and-authorization` | `3b43f1f20d751529` | 2026-12-16 | GP-07.4 |
+| `0009` | `communication-and-notifications` | `095bcd1be687afbd` | 2026-12-16 | GP-07.3 |
+| `0010` | `seo-and-redirects` | `f73eab74e79e2a17` | 2026-12-16 | GP-07.2 |
+| `0011` | `rate-limits-and-operations` | `490328855a00fc91` | 2026-12-16 | GP-07.5 |
+| `0012` | `communication-activity-type` | `244bc62f643464af` | 2026-12-17 | GP-07.3 |
 
-All seven were re-run after being applied: "No pending migrations", no checksum drift.
+All twelve were re-run after being applied: "Database is up to date", no checksum drift.
 
-**Schema totals after 0007: 43 tables, 2 views.** The GP-06 migrations are described in
+**GP-08.1 added no migration, and `0013` is unused.** The hybrid dashboard policy needed one new
+*permission*, `dashboard.company_metrics`, and a permission is a row in `admin_permissions`
+written by `scripts/sync-access.mjs` from `db/access-registry.json` — not a schema change. The
+permission key deliberately fits the existing `admin_permissions_key_shape` CHECK
+(`group.action`, one dot) rather than relaxing a constraint to accommodate a longer name: a
+CHECK loosened to fit a label is a CHECK that stops meaning anything. The final release
+migration for Campaign Ready Release v1.0 is therefore `0012`, and the next batch that needs a
+schema change takes `0013`.
+
+**Schema totals after 0012: 58 tables, 2 views** (43 after 0007; GP-07 adds 15).
+`scripts/db-verify-restore.mjs` carries 58 as its expected table count for that reason. The GP-06 migrations are described in
 `GP-06-PRODUCTION-MIGRATION-PLAN.md`; the tables they add are documented in
 `GP-06-VISITOR-INTELLIGENCE-DATA-MODEL.md` (0006), `GP-06-CONSENT-AND-PRIVACY-SPEC.md` (0005)
 and `GP-06-ADVERTISING-INTEGRATION-SPEC.md` (0007). None of the three modifies or deletes an
 existing row; the only change to an existing table is a set of additive nullable columns on
 `lead_attribution`.
+
+### The five GP-07 migrations
+
+| Version | Adds | Touches existing tables |
+| --- | --- | --- |
+| `0008` | `admin_roles`, `admin_permissions`, `admin_role_permissions`, `admin_audit_log` | additive nullable columns on `admins` (`role_id`, `disabled_at`, `session_epoch`, `last_login_at`, `created_by`, `full_name`); the existing administrator is moved into the owner role **by lowest id**, never by a name or email |
+| `0009` | `email_templates`, `email_template_revisions`, `lead_communications`, `admin_notifications`, `admin_notification_reads` | none — `lead_notifications` from 0004 is read, not replaced |
+| `0010` | `seo_defaults`, `seo_pages`, `url_redirects`, `url_redirect_revisions` | additive nullable SEO columns on `services`, `products`, `projects`, `case_studies` |
+| `0011` | `rate_limit_buckets`, `retention_policies` | none |
+| `0012` | nothing | widens the `lead_activities_type_valid` CHECK by exactly one value, `communication_sent` |
+
+All five are additive. None drops a column, table or constraint; none deletes or rewrites an
+existing row; none grants a privilege to the application role. Each was applied after a fresh
+backup and a verified restore, and each was re-run to confirm the no-op path. The guard
+triggers that 0008 installs (`admins_last_owner_guard`, `admin_roles_owner_guard`,
+`admin_audit_no_update`, `admin_audit_no_delete`) are part of the schema, so a restored copy
+enforces them too — the restore verification checks for them by name.
 
 > Applied locally only. No production database has been contacted.
 

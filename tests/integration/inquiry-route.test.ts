@@ -3,8 +3,10 @@ import { restoreEnv, setEnv } from '../setup/env';
 import { POST } from '@/app/api/inquiries/route';
 import { transaction } from '@/lib/db';
 import { sendMail, smtpConfigured } from '@/lib/mail';
+import { notify } from '@/lib/comms/notifications';
 
 vi.mock('@/lib/db', () => ({ query: vi.fn().mockResolvedValue([]), queryOne: vi.fn(), transaction: vi.fn() }));
+vi.mock('@/lib/comms/notifications', () => ({ notify: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/lib/mail', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/mail')>(),
   sendMail: vi.fn().mockResolvedValue(undefined),
@@ -70,6 +72,36 @@ describe('public inquiry route', () => {
     expect(sendMail).toHaveBeenCalledTimes(2);
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'owner@example.test' }));
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'client@example.test' }));
+  });
+
+  it('raises an in-app alert for whoever works leads, carrying no customer detail', async () => {
+    setEnv('PUBLIC_UPLOADS_ENABLED', 'false');
+    vi.mocked(transaction).mockResolvedValue({ id: 7, ref: 'RB-2611-0007' });
+    const body = new FormData();
+    Object.entries({
+      name: 'Test Client', email: 'client@example.test', phone: '+880 1700 000000',
+      contact_method: 'email', service: 'other', budget_range: 'under_5k',
+      description: 'Synthetic project description for a test.',
+    }).forEach(([name, value]) => body.set(name, value));
+    const result = await POST(new Request(url, { method: 'POST', body }));
+    expect(result.status).toBe(200);
+
+    expect(notify).toHaveBeenCalledOnce();
+    const [alert] = vi.mocked(notify).mock.calls[0];
+    expect(alert).toMatchObject({
+      kind: 'lead_created',
+      // Addressed to a permission, not to a maintained recipient list, so an administrator
+      // without lead access never sees it.
+      requiredPermission: 'leads.view',
+      link: '/admin/leads/7',
+      dedupeKey: 'lead_created:7',
+    });
+    // The reference is the only thing about the enquiry that goes into the alert.
+    const text = `${alert.title} ${alert.body ?? ''}`;
+    expect(text).toContain('RB-2611-0007');
+    for (const leaked of ['Test Client', 'client@example.test', '+880 1700 000000', 'Synthetic project']) {
+      expect(text).not.toContain(leaked);
+    }
   });
 });
 

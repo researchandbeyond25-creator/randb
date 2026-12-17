@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import { ProvenancePill } from '@/components/admin/crm/pills';
 import { FilterBar } from '@/components/admin/kit/controls';
 import { EmptyState, InlineMessage } from '@/components/admin/kit/feedback';
@@ -23,7 +23,7 @@ import { acquisition } from '@/lib/analytics/metrics';
 type Query = { period?: string; source?: string };
 
 export default async function AcquisitionPage({ searchParams }: { searchParams: Promise<Query> }) {
-  await requireAdmin();
+  await requirePermission('marketing.view');
   const params = await searchParams;
   const period: PeriodValue = isPeriod(params.period) ? params.period : '30d';
   const filter = (params.source ?? '').slice(0, 150).toLowerCase();

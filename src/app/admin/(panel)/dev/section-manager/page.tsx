@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import { PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
 import { Pill } from '@/components/admin/kit/status';
 import { IconDrag, IconEye, IconEyeOff, IconInfo } from '@/components/admin/icons';
@@ -73,7 +73,7 @@ const SOURCE: Record<SectionKey, string> = {
 };
 
 export default async function SectionManagerPreview() {
-  await requireAdmin();
+  await requirePermission('settings.view');
 
   // The real homepage data, in English. Bangla resolves the same section set, because
   // the predicate looks at record counts rather than at which language is filled in.

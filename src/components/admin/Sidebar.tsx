@@ -51,6 +51,7 @@ export default function Sidebar({
   collapsed,
   badges,
   showDev,
+  permissions,
   mobileOpen,
   onCloseMobile,
 }: {
@@ -58,6 +59,12 @@ export default function Sidebar({
   badges: Record<string, number>;
   /** False in a production build, which removes every preview destination. */
   showDev: boolean;
+  /**
+   * GP-07.4 — the permissions the signed-in administrator actually holds, resolved on the
+   * server. An item whose permission is absent is not rendered. The route still refuses
+   * the request on its own; this only avoids showing a door that will not open.
+   */
+  permissions: string[];
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }) {
@@ -84,9 +91,15 @@ export default function Sidebar({
     [open, setSaved],
   );
 
-  const groups = showDev
-    ? NAV_GROUPS
-    : NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.status !== 'preview') }));
+  const allowed = useMemo(() => new Set(permissions), [permissions]);
+
+  const groups = useMemo(() => {
+    const visible = (item: NavItem) =>
+      (showDev || item.status !== 'preview') && (!item.permission || allowed.has(item.permission));
+    return NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) }))
+      // A group whose every destination is denied is not a heading worth rendering.
+      .filter((g) => g.items.length > 0);
+  }, [allowed, showDev]);
 
   return (
     <>

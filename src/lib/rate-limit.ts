@@ -1,26 +1,20 @@
-// Simple in-memory rate limiter (per server process). Good enough for a single VPS / Node process.
-import { isIP } from 'node:net';
-
-type Bucket = { count: number; resetAt: number };
-const buckets = new Map<string, Bucket>();
-
-export function rateLimit(key: string, limit: number, windowMs: number): boolean {
-  const now = Date.now();
-  const bucket = buckets.get(key);
-  if (!bucket || bucket.resetAt < now) {
-    if (buckets.size >= 5000) {
-      for (const [k, b] of buckets) if (b.resetAt < now) buckets.delete(k);
-      if (buckets.size >= 5000) return false;
-    }
-    buckets.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  bucket.count += 1;
-  return bucket.count <= limit;
-}
-
-export function clientIp(headers: Headers): string {
-  const header = process.env.TRUSTED_CLIENT_IP_HEADER;
-  const ip = header && headers.get(header)?.trim();
-  return ip && isIP(ip) ? ip : 'unknown';
-}
+/**
+ * Superseded by `src/lib/security/rate-limit.ts` and `src/lib/security/ingress.ts`.
+ *
+ * This file held a per-process `Map` limiter and a client-IP reader that trusted any
+ * forwarded header named in the environment. GP-07.5 replaced both:
+ *
+ *   * counting moved to PostgreSQL, so two instances share one allowance and a restart
+ *     does not forgive an attacker — see `consume()` and `allow()` in
+ *     `security/rate-limit.ts`;
+ *   * client-IP resolution now reads only the hop a trusted proxy added, and returns
+ *     `unknown` when no trust is configured — see `clientIp()` in `security/ingress.ts`.
+ *
+ * The implementation is deliberately **not** kept here. Two limiters in one codebase is
+ * how a caller ends up counting against a bucket nobody else is checking; the re-exports
+ * below keep any stray import working while pointing at the single live mechanism.
+ *
+ * @deprecated Import from `@/lib/security/rate-limit` or `@/lib/security/ingress`.
+ */
+export { clientIp } from './security/ingress';
+export { allow, consume, RATE_LIMITS, type RateLimitScope } from './security/rate-limit';

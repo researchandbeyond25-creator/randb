@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
 import { InlineMessage } from '@/components/admin/kit/feedback';
 import { Field, FormGrid } from '@/components/admin/kit/form';
@@ -42,7 +42,7 @@ export default async function IntegrationsPage({
 }: {
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('marketing.integrations');
   const params = await searchParams;
   const integrations = await listIntegrations();
   const guardOpen = liveDeliveryPermitted();

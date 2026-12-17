@@ -4,7 +4,18 @@ import crypto from 'node:crypto';
 export const SESSION_COOKIE = 'rb_admin_session';
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 days, in seconds
 
-type SessionPayload = { aid: number; exp: number; version?: string };
+/**
+ * GP-07.4 added `epoch`. It is the administrator's `session_epoch` at the moment the
+ * cookie was issued, and `getCurrentAdmin()` refuses a cookie whose epoch is behind the
+ * stored one. That is how a disabled account, a role change or an explicit revocation
+ * invalidates every existing cookie without a session table to keep consistent.
+ *
+ * It is optional, and a missing value reads as 0, so the cookies issued before GP-07
+ * remain valid until something actually revokes them. An upgrade that silently signed the
+ * owner out would be a worse outcome than a stale cookie that is still legitimately
+ * theirs.
+ */
+type SessionPayload = { aid: number; exp: number; version?: string; epoch?: number };
 
 function getSecret(): string {
   const secret = process.env.SESSION_SECRET;
@@ -22,8 +33,8 @@ export function sessionVersion(passwordHash: string): string {
   return sign(`password-version:${passwordHash}`);
 }
 
-export function createSessionToken(adminId: number, now = Date.now(), version?: string): string {
-  const payload: SessionPayload = { aid: adminId, exp: now + SESSION_MAX_AGE * 1000, version };
+export function createSessionToken(adminId: number, now = Date.now(), version?: string, epoch = 0): string {
+  const payload: SessionPayload = { aid: adminId, exp: now + SESSION_MAX_AGE * 1000, version, epoch };
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return `${encoded}.${sign(encoded)}`;
 }

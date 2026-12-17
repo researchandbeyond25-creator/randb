@@ -1,6 +1,6 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/admin/Flash';
 import { LinkButton, PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
 import { Pill } from '@/components/admin/kit/status';
@@ -57,7 +57,7 @@ export default async function ContentListPage({
   params: Promise<{ entity: string }>;
   searchParams: Promise<Params>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const { entity } = await params;
   const def = entityByKey(entity);
   if (!def) notFound();

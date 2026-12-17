@@ -86,11 +86,40 @@ const client = new pg.Client(clientConfig());
 try {
   await client.connect();
   const { rows } = await client.query(
-    `INSERT INTO admins (name, email, password_hash) VALUES ($1, $2, $3)
-     ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, password_hash = EXCLUDED.password_hash
-     RETURNING (xmax = 0) AS created`,
+    `INSERT INTO admins (name, email, password_hash, password_set_at) VALUES ($1, $2, $3, now())
+     ON CONFLICT (email) DO UPDATE
+        SET name = EXCLUDED.name,
+            password_hash = EXCLUDED.password_hash,
+            password_set_at = now(),
+            updated_at = now()
+     RETURNING id, (xmax = 0) AS created`,
     [name, email, hashPassword(password)],
   );
+
+  /**
+   * GP-07.4. An administrator with no role has no authority at all — that is the
+   * deny-by-default rule working. It would also mean that the very first account on a
+   * fresh database could not do anything, so: if no active owner exists, this account
+   * becomes the owner; otherwise it gets the Administrator role.
+   *
+   * The owner decision is made from the database's own state, never from the name or
+   * email typed on the command line.
+   */
+  const { rows: ownerRows } = await client.query(
+    `SELECT COUNT(*)::int AS n
+       FROM admins a JOIN admin_roles r ON r.id = a.role_id
+      WHERE r.is_owner AND a.is_active AND a.id <> $1`,
+    [rows[0].id],
+  );
+  const roleKey = ownerRows[0].n === 0 ? 'owner' : 'administrator';
+  const { rowCount: assigned } = await client.query(
+    `UPDATE admins
+        SET role_id = (SELECT id FROM admin_roles WHERE key = $2),
+            updated_at = now()
+      WHERE id = $1 AND role_id IS NULL`,
+    [rows[0].id, roleKey],
+  );
+  if (assigned) console.log(`  Role assigned: ${roleKey}`);
   console.log(rows[0].created ? `✔ Admin created: ${email}` : `✔ Password updated for: ${email}`);
   if (!rows[0].created) {
     // Signed sessions are bound to the password hash, so existing login cookies for

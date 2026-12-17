@@ -1,7 +1,8 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
-import { getCurrentAdmin } from '@/lib/auth';
+import { currentIdentity } from '@/lib/access/guard';
+import { can, canReachLead } from '@/lib/access/session';
 import { queryOne } from '@/lib/db';
 import { getObjectStream, storageProvider } from '@/lib/storage';
 import { resolveStoredPath } from '@/lib/uploads';
@@ -23,17 +24,30 @@ function download(stream: ReadableStream, size: number | undefined, originalName
   return new Response(stream, { headers });
 }
 
-// Uploaded client files are private: only a signed-in admin can download them.
+/**
+ * Uploaded client files are private.
+ *
+ * GP-07.4 tightened this from "any signed-in administrator" to two checks: the
+ * `leads.files` authority, and whether this administrator may reach *that lead*. Before,
+ * an operator restricted to their own leads could still download any attachment by its
+ * numeric id — the classic insecure direct object reference, and the one place in this
+ * system where it would have handed over a customer's confidential document.
+ *
+ * A file whose lead is out of reach answers 404 rather than 403, so the response does not
+ * confirm that the id exists.
+ */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const admin = await getCurrentAdmin();
-  if (!admin) return new Response('Not signed in', { status: 401 });
+  const identity = await currentIdentity();
+  if (!identity) return new Response('Not signed in', { status: 401 });
+  if (!can(identity, 'leads.files')) return new Response('Not permitted', { status: 403 });
 
   const { id } = await params;
-  const file = await queryOne<{ original_name: string; stored_name: string; mime_type: string }>(
-    'SELECT original_name, stored_name, mime_type FROM inquiry_files WHERE id = $1',
+  const file = await queryOne<{ original_name: string; stored_name: string; inquiry_id: number }>(
+    'SELECT original_name, stored_name, inquiry_id FROM inquiry_files WHERE id = $1',
     [Number(id) || 0],
   );
   if (!file) return new Response('File not found', { status: 404 });
+  if (!(await canReachLead(identity, file.inquiry_id))) return new Response('File not found', { status: 404 });
 
   // With R2 configured, look for the object first and fall back to local storage, so
   // attachments saved before the move keep downloading from disk.

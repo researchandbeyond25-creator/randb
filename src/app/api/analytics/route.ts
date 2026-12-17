@@ -12,7 +12,8 @@ import {
   resolveVisit,
   visitContextFrom,
 } from '@/lib/analytics/visitors';
-import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/security/ingress';
+import { allow } from '@/lib/security/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
   const ip = clientIp(request.headers);
   // A page view every few seconds for an hour is a plausible reader; several hundred is
   // not. The limit is on the request, and the batch cap bounds what one request can carry.
-  if (!rateLimit(`analytics:${ip}`, 120, 10 * 60 * 1000)) return noContent();
+  if (!(await allow('analytics', ip))) return noContent();
 
   if (Number(request.headers.get('content-length')) > MAX_BODY) return noContent();
 

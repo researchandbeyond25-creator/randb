@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 const LANG = 'bn' as const;
 
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
   const t = getDict(LANG);
   return cmsMetadata({
     lang: LANG,

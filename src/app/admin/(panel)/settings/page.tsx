@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import { InlineMessage } from '@/components/admin/kit/feedback';
 import { Field, FormActions, FormGrid, FormSection } from '@/components/admin/kit/form';
 import { PageHeader } from '@/components/admin/kit/surfaces';
@@ -11,7 +11,7 @@ export default async function SettingsPage({
 }: {
   searchParams: Promise<{ saved?: string; pw_saved?: string; pw_error?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('settings.view');
   const { saved, pw_saved, pw_error } = await searchParams;
   const settings = await getSettings();
 

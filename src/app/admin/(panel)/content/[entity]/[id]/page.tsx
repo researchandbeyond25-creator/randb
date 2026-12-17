@@ -1,6 +1,6 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/admin/Flash';
 import DeleteButton from '@/components/admin/DeleteButton';
 import { RenderGroups } from '@/components/admin/cms/Fields';
@@ -58,7 +58,7 @@ export default async function ContentRecordPage({
   params: Promise<{ entity: string; id: string }>;
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const { entity, id: rawId } = await params;
   const flash = await searchParams;
 

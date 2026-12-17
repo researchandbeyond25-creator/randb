@@ -1,6 +1,6 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/admin/Flash';
 import { PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
 import { InlineMessage } from '@/components/admin/kit/feedback';
@@ -120,7 +120,7 @@ export default async function SectionPropertiesPage({
   params: Promise<{ key: string }>;
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const { key } = await params;
   const flash = await searchParams;
 

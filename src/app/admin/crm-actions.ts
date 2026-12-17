@@ -4,7 +4,10 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { recordLeadEvent } from '@/lib/analytics/record';
 import { deliverLeadEvent, storedConsentForLead } from '@/lib/marketing/transport';
-import { requireAdmin, type Admin } from '@/lib/auth';
+import { notify } from '@/lib/comms/notifications';
+import { assertPermission } from '@/lib/access/guard';
+import { leadScopeClause, type AdminIdentity } from '@/lib/access/session';
+import type { PermissionKey } from '@/lib/access/permissions';
 import { queryOne, transaction } from '@/lib/db';
 import { recordActivity, type ActivityType } from '@/lib/crm/activity';
 import { cleanUtm, PROVENANCE_LABELS, sourceFor } from '@/lib/crm/attribution';
@@ -27,9 +30,12 @@ import { channelLabel, isTaskChannel, parseDueAt } from '@/lib/crm/tasks';
  * Four rules hold for all of them, and they are the reason this file exists rather than
  * the mutations living in the pages:
  *
- * 1. **`requireAdmin()` first, always.** Every function begins with it. A server action
- *    is a public HTTP endpoint — being reachable only from an admin page is not
- *    authorisation.
+ * 1. **An authorization check first, always.** Every function begins with one. A server
+ *    action is a public HTTP endpoint — being reachable only from an admin page is not
+ *    authorisation. Since GP-07.4 the check is two-part: the functional permission, and
+ *    whether this administrator may reach *this lead*. Both are decided server-side, and
+ *    the lead is loaded through the scope clause so an out-of-reach record behaves exactly
+ *    like one that does not exist.
  * 2. **One transaction per change, including its history.** A stage change and the
  *    timeline entry recording it are written together or not at all, so the history can
  *    never disagree with the lead.
@@ -79,16 +85,51 @@ type LeadState = {
   score: number | null;
 };
 
-async function requireLead(id: number): Promise<{ admin: Admin; lead: LeadState }> {
-  const admin = await requireAdmin();
+/**
+ * The single entry point for a lead-bearing write: permission, then reach, then state.
+ *
+ * The scope clause is part of the SELECT rather than a check on the row afterwards. A lead
+ * this administrator may not reach is not returned at all, so every caller's "that lead no
+ * longer exists" branch covers both cases with one message that reveals nothing about
+ * whether the record is there.
+ */
+async function requireLead(
+  id: number,
+  permission: PermissionKey = 'leads.edit',
+): Promise<{ admin: AdminIdentity; lead: LeadState }> {
+  const admin = await assertPermission(permission);
+  const scope = leadScopeClause(admin, 'i', 2);
   const lead = await queryOne<LeadState>(
     `SELECT i.id, i.ref_code, i.stage, i.priority, i.assigned_to, a.name AS assigned_name, i.score
        FROM inquiries i LEFT JOIN admins a ON a.id = i.assigned_to
-      WHERE i.id = $1`,
-    [id],
+      WHERE i.id = $1 AND ${scope.sql}`,
+    [id, ...scope.values],
   );
   if (!lead) redirect('/admin/leads?error=That%20lead%20no%20longer%20exists');
   return { admin, lead };
+}
+
+/**
+ * The same two checks for a follow-up, which is reached by its own id.
+ *
+ * A task id is as guessable as a lead id, so the lead behind it is resolved through the
+ * scope clause before anything is written. Without this, a restricted operator could close
+ * or reschedule another administrator's follow-up by posting its number.
+ */
+async function requireTaskLead(
+  taskId: number,
+  permission: PermissionKey = 'leads.edit',
+): Promise<{ admin: AdminIdentity; inquiryId: number }> {
+  const admin = await assertPermission(permission);
+  const scope = leadScopeClause(admin, 'i', 2);
+  const row = await queryOne<{ inquiry_id: number }>(
+    `SELECT t.inquiry_id
+       FROM lead_tasks t JOIN inquiries i ON i.id = t.inquiry_id
+      WHERE t.id = $1 AND ${scope.sql}`,
+    [taskId, ...scope.values],
+  );
+  if (!row) redirect('/admin/leads/follow-ups?error=That%20follow-up%20no%20longer%20exists');
+  return { admin, inquiryId: row.inquiry_id };
 }
 
 // ---------------------------------------------------------------------------
@@ -221,14 +262,20 @@ export async function setPriority(form: FormData) {
 /**
  * Assigns or unassigns a lead.
  *
- * Assignment is a working arrangement, not a permission. Every signed-in administrator
- * can still open and edit every lead, because this application has one administrator role
- * and no record-level authorisation — and the screens say so rather than implying a
- * privacy boundary that is not enforced. Per-record access control is GP-17's work.
+ * Assignment is a working arrangement, and since GP-07.4 it also interacts with record-level
+ * access: a role whose lead scope is "their own" sees only the leads assigned to them, and
+ * that restriction is applied inside the query (`leadScopeClause`), not after it. What
+ * assignment never does is widen authority — being handed a lead grants nothing beyond the
+ * permissions the role already carries, which `tests/security/gp07-authorization.test.ts`
+ * asserts directly.
+ *
+ * GP-07.3: the new assignee is told in the notification centre. The notification is
+ * addressed to that one administrator, carries no customer detail beyond the reference, and
+ * is deduplicated per lead and assignee so a reassignment back and forth does not pile up.
  */
 export async function assignLead(form: FormData) {
   const id = idOf(form);
-  const { admin, lead } = await requireLead(id);
+  const { admin, lead } = await requireLead(id, 'leads.assign');
   const raw = String(form.get('assigned_to') ?? '');
   const toId = raw === '' ? null : Number(raw) || 0;
 
@@ -248,6 +295,16 @@ export async function assignLead(form: FormData) {
         },
         db,
       );
+    });
+    await notify({
+      kind: 'lead_assigned',
+      title: `${lead.ref_code} is now yours`,
+      body: `Assigned by ${admin.name}.`,
+      link: `/admin/leads/${id}`,
+      resourceType: 'lead',
+      resourceId: String(id),
+      recipientAdminId: toId,
+      dedupeKey: `lead_assigned:${id}:${toId}`,
     });
     revalidateLead(id);
     redirect(back(id, { saved: `Assigned to ${exists.name}` }));
@@ -284,7 +341,7 @@ export async function assignLead(form: FormData) {
  */
 export async function saveQualification(form: FormData) {
   const id = idOf(form);
-  const { admin } = await requireLead(id);
+  const { admin } = await requireLead(id, 'leads.qualify');
 
   const answers = cleanAnswers(Object.fromEntries(form.entries()));
   const note = text(form, 'qualification_note', 4000);
@@ -335,7 +392,7 @@ export async function saveQualification(form: FormData) {
 /** Replaces the computed score with the owner's own figure. The reason is required. */
 export async function overrideScore(form: FormData) {
   const id = idOf(form);
-  const { admin } = await requireLead(id);
+  const { admin } = await requireLead(id, 'leads.qualify');
   const raw = String(form.get('score') ?? '').trim();
   const reason = text(form, 'reason', 500);
 
@@ -406,7 +463,7 @@ export async function addNote(form: FormData) {
  */
 export async function recordContact(form: FormData) {
   const id = idOf(form);
-  const { admin, lead } = await requireLead(id);
+  const { admin, lead } = await requireLead(id, 'comms.log');
   const kind = String(form.get('kind') ?? '');
   const channel = String(form.get('channel') ?? 'other');
   const note = text(form, 'note', 2000);
@@ -557,7 +614,7 @@ export async function createTask(form: FormData) {
  */
 export async function completeTask(form: FormData) {
   const taskId = idOf(form, 'task_id');
-  const admin = await requireAdmin();
+  const { admin } = await requireTaskLead(taskId);
   const task = await queryOne<{ id: number; inquiry_id: number; title: string; status: string }>(
     'SELECT id, inquiry_id, title, status FROM lead_tasks WHERE id = $1',
     [taskId],
@@ -616,7 +673,7 @@ export async function completeTask(form: FormData) {
 
 export async function rescheduleTask(form: FormData) {
   const taskId = idOf(form, 'task_id');
-  const admin = await requireAdmin();
+  const { admin } = await requireTaskLead(taskId);
   const task = await queryOne<{ id: number; inquiry_id: number; title: string; status: string }>(
     'SELECT id, inquiry_id, title, status FROM lead_tasks WHERE id = $1',
     [taskId],
@@ -646,7 +703,7 @@ export async function rescheduleTask(form: FormData) {
 
 export async function cancelTask(form: FormData) {
   const taskId = idOf(form, 'task_id');
-  const admin = await requireAdmin();
+  const { admin } = await requireTaskLead(taskId);
   const task = await queryOne<{ id: number; inquiry_id: number; title: string }>(
     'SELECT id, inquiry_id, title FROM lead_tasks WHERE id = $1',
     [taskId],

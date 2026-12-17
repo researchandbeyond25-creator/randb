@@ -1,5 +1,5 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
-import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/admin/Flash';
 import SectionOrder, { type SectionItem } from '@/components/admin/cms/SectionOrder';
 import { PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
@@ -39,7 +39,7 @@ export default async function PageBuilderPage({
 }: {
   searchParams: Promise<{ saved?: string; deleted?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const flash = await searchParams;
 
   const [rows, state, landing, published] = await Promise.all([

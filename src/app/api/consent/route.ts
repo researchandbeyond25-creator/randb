@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/security/ingress';
+import { allow } from '@/lib/security/rate-limit';
 import {
   CONSENT_COOKIE,
   consentCookieOptions,
@@ -86,7 +87,7 @@ export async function POST(request: Request) {
   const ip = clientIp(request.headers);
   // Generous enough for a visitor changing their mind a few times, tight enough that the
   // endpoint cannot be used to fill the table.
-  if (!rateLimit(`consent:${ip}`, 20, 10 * 60 * 1000)) {
+  if (!(await allow('consent', ip))) {
     return bad('Too many attempts in a short time. Try again in a few minutes.', 429);
   }
 

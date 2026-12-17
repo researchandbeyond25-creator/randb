@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import type { Metadata, Viewport } from 'next';
 import { Hind_Siliguri, Sora } from 'next/font/google';
 import { bootScript } from '@/lib/boot-script';
@@ -34,7 +35,12 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children, lang }: { children: React.ReactNode; lang: Lang }) {
+export default async function RootLayout({ children, lang }: { children: React.ReactNode; lang: Lang }) {
+  // GP-07.5: the one inline script this application writes carries the request's nonce, so
+  // it still runs under the strict policy set in `src/proxy.ts`. Next adds the nonce to its
+  // own framework scripts by reading the same header; this tag is ours, so it is passed
+  // explicitly. Absent in a context with no proxy (a unit test), where it is simply unset.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     <html lang={lang} className={`${hind.variable} ${sora.variable}`} suppressHydrationWarning>
       {/* Next's rule targets metadata in <head>; this holds only the pre-paint theme
@@ -43,7 +49,7 @@ export default function RootLayout({ children, lang }: { children: React.ReactNo
       {/* eslint-disable-next-line @next/next/no-head-element */}
       <head>
         {/* sets the dark/light theme before the first paint — see src/lib/boot-script.ts */}
-        <script dangerouslySetInnerHTML={{ __html: bootScript }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body>{children}</body>
     </html>

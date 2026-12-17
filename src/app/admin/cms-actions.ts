@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
+import { assertPermission } from '@/lib/access/guard';
 import {
   createMediaFromUpload,
   createVideoReference,
@@ -31,7 +31,7 @@ import { deleteTechnology, saveTechnology } from '@/lib/cms/technologies';
 /**
  * GP-04 — the server actions behind the CMS screens.
  *
- * Every one of them starts with requireAdmin and ends with the cache invalidation the
+ * Every one of them starts with a server-side permission check and ends with the cache invalidation the
  * change needs, because a publish that the public page does not pick up is the exact
  * failure this batch was commissioned to fix.
  *
@@ -54,7 +54,7 @@ const str = (form: FormData, key: string) => String(form.get(key) ?? '');
 // ===========================================================================
 
 export async function uploadMedia(form: FormData) {
-  await requireAdmin();
+  await assertPermission('media.manage');
   const file = form.get('file');
   if (!(file instanceof File) || file.size === 0) {
     flash('/admin/media', { error: 'Choose a file to upload.' });
@@ -79,7 +79,7 @@ export async function uploadMedia(form: FormData) {
 }
 
 export async function addVideoMedia(form: FormData) {
-  await requireAdmin();
+  await assertPermission('media.manage');
   const result = await createVideoReference({
     url: str(form, 'external_url'),
     title: str(form, 'title'),
@@ -94,7 +94,7 @@ export async function addVideoMedia(form: FormData) {
 }
 
 export async function updateMediaDetails(form: FormData) {
-  await requireAdmin();
+  await assertPermission('media.manage');
   const id = idOf(form);
   if (!id) flash('/admin/media', { error: 'That media item no longer exists.' });
 
@@ -116,7 +116,7 @@ export async function updateMediaDetails(form: FormData) {
 }
 
 export async function replaceMedia(form: FormData) {
-  await requireAdmin();
+  await assertPermission('media.manage');
   const id = idOf(form);
   const file = form.get('file');
   if (!id || !(file instanceof File) || file.size === 0) {
@@ -133,7 +133,7 @@ export async function replaceMedia(form: FormData) {
 }
 
 export async function removeMedia(form: FormData) {
-  await requireAdmin();
+  await assertPermission('media.manage');
   const id = idOf(form);
   const result = await deleteMedia(id);
   if (!result.ok) {
@@ -151,7 +151,7 @@ export async function removeMedia(form: FormData) {
 const PAGE = '/admin/pages/home';
 
 export async function saveHomeSection(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const key = str(form, 'key');
 
   const props: Partial<SectionProps> = {
@@ -195,7 +195,7 @@ export async function saveHomeSection(form: FormData) {
 }
 
 export async function toggleHomeSection(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   try {
     await setSectionEnabled(str(form, 'key'), str(form, 'to') === 'on');
   } catch {
@@ -206,7 +206,7 @@ export async function toggleHomeSection(form: FormData) {
 }
 
 export async function reorderHomeSections(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const order = str(form, 'order')
     .split(',')
     .map((s) => s.trim())
@@ -215,22 +215,31 @@ export async function reorderHomeSections(form: FormData) {
   flash(PAGE, { saved: 'order' });
 }
 
+/**
+ * GP-07 acceptance: publishing is `content.publish`, not `content.edit`.
+ *
+ * The registry has always carried both, and the Content Manager preset holds both, so no
+ * role's authority changes here. What changed is that the separate permission now means
+ * something: a role granted editing without publishing can draft and cannot put anything on
+ * the public website. Before this it granted nothing at all, which is worse than not having
+ * it — an owner reading the roles screen would have believed they had withheld publishing.
+ */
 export async function publishHomePage() {
-  const admin = await requireAdmin();
+  const admin = await assertPermission('content.publish');
   await publishPage(admin.id);
   revalidateHome();
   flash(PAGE, { saved: 'published' });
 }
 
 export async function unpublishHomePage() {
-  await requireAdmin();
+  await assertPermission('content.publish');
   await unpublishPage();
   revalidateHome();
   flash(PAGE, { saved: 'unpublished' });
 }
 
 export async function resetHomePage() {
-  await requireAdmin();
+  await assertPermission('content.edit');
   await restoreDefaultSections();
   flash(PAGE, { saved: 'reset' });
 }
@@ -240,7 +249,7 @@ export async function resetHomePage() {
 // ===========================================================================
 
 export async function saveSiteSingleton(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const key = str(form, 'singleton');
   const def = SINGLETONS.find((s) => s.key === key);
   if (!def) {
@@ -257,7 +266,7 @@ export async function saveSiteSingleton(form: FormData) {
 }
 
 export async function publishSiteSingleton(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.publish');
   const def = SINGLETONS.find((s) => s.key === str(form, 'singleton'));
   if (!def) {
     flash('/admin', { error: 'Unknown screen.' });
@@ -269,7 +278,7 @@ export async function publishSiteSingleton(form: FormData) {
 }
 
 export async function unpublishSiteSingleton(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.publish');
   const def = SINGLETONS.find((s) => s.key === str(form, 'singleton'));
   if (!def) {
     flash('/admin', { error: 'Unknown screen.' });
@@ -285,7 +294,7 @@ export async function unpublishSiteSingleton(form: FormData) {
 // ===========================================================================
 
 export async function saveNavigationItem(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const id = idOf(form) || null;
   const result = await saveNavItem(id, form);
   if (!result.ok) {
@@ -299,7 +308,7 @@ export async function saveNavigationItem(form: FormData) {
 }
 
 export async function deleteNavigationItem(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   await deleteNavItem(idOf(form));
   revalidateChrome();
   flash('/admin/pages/navigation', { deleted: '1' });
@@ -318,7 +327,7 @@ function entityOr404(key: string) {
 }
 
 export async function saveContentRecord(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const def = entityOr404(str(form, 'entity'));
   const id = idOf(form) || null;
   const base = `/admin/content/${def.key}`;
@@ -335,7 +344,7 @@ export async function saveContentRecord(form: FormData) {
 }
 
 export async function publishContentRecord(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.publish');
   const def = entityOr404(str(form, 'entity'));
   const id = idOf(form);
   await publishRecord(def.table, id);
@@ -345,7 +354,7 @@ export async function publishContentRecord(form: FormData) {
 }
 
 export async function unpublishContentRecord(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.publish');
   const def = entityOr404(str(form, 'entity'));
   const id = idOf(form);
   const row = await getRecord(def, id);
@@ -355,7 +364,7 @@ export async function unpublishContentRecord(form: FormData) {
 }
 
 export async function archiveContentRecord(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.publish');
   const def = entityOr404(str(form, 'entity'));
   const id = idOf(form);
   const row = await getRecord(def, id);
@@ -365,7 +374,7 @@ export async function archiveContentRecord(form: FormData) {
 }
 
 export async function duplicateContentRecord(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const def = entityOr404(str(form, 'entity'));
   const copy = await duplicateRecord(def, idOf(form));
   if (!copy) {
@@ -376,7 +385,7 @@ export async function duplicateContentRecord(form: FormData) {
 }
 
 export async function deleteContentRecord(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const def = entityOr404(str(form, 'entity'));
   const id = idOf(form);
   const row = await getRecord(def, id);
@@ -390,7 +399,7 @@ export async function deleteContentRecord(form: FormData) {
 // ===========================================================================
 
 export async function saveGroupTechnology(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const groupId = Number(form.get('group_id')) || 0;
   const id = Number(form.get('technology_id')) || null;
   const back = `/admin/content/technology/${groupId}`;
@@ -405,7 +414,7 @@ export async function saveGroupTechnology(form: FormData) {
 }
 
 export async function removeGroupTechnology(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const groupId = Number(form.get('group_id')) || 0;
   await deleteTechnology(Number(form.get('technology_id')) || 0);
   revalidateRecord('technology_groups', null);
@@ -417,7 +426,7 @@ export async function removeGroupTechnology(form: FormData) {
 // ===========================================================================
 
 export async function saveServiceDetail(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const id = idOf(form);
   const result = await saveServiceExtras(id, form);
   if (!result.ok) {
@@ -433,7 +442,7 @@ export async function saveServiceDetail(form: FormData) {
 // ===========================================================================
 
 export async function saveCtaDefinition(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const id = idOf(form) || null;
   const result = await saveCta(id, form);
   if (!result.ok) {
@@ -447,7 +456,7 @@ export async function saveCtaDefinition(form: FormData) {
 }
 
 export async function deleteCtaDefinition(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   await deleteCta(idOf(form));
   revalidateChrome();
   flash('/admin/ctas', { deleted: '1' });

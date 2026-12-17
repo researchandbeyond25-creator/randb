@@ -2,6 +2,35 @@ import { query, queryOne } from '../db';
 import { BUSINESS_TZ } from './leads';
 
 /**
+ * GP-08.1 — the scope a counted figure is counted inside.
+ *
+ * Built by `aggregateScopeClause` in src/lib/access/session.ts from the viewer's identity:
+ * company-wide when they hold `dashboard.company_metrics`, otherwise exactly the
+ * record scope that decides which leads they may open. It is a required argument on every
+ * function below that counts leads, so a new screen cannot quietly default to the whole
+ * business — the call site has to say which it means.
+ */
+export type MetricScope = {
+  sql: string;
+  values: unknown[];
+  companyWide: boolean;
+  /** Who is looking, for the few figures that are per-person rather than per-record. */
+  viewerId?: number;
+};
+
+/**
+ * The company-wide scope, for the screens whose own functional permission already grants
+ * company-wide information.
+ *
+ * The marketing workspace is the case: `marketing.view` is described, granted and audited
+ * as "visitors, sessions, acquisition, campaigns, funnel and attribution" across the
+ * business, and campaign totals scoped to one operator's assigned leads would not be a
+ * safer marketing report, it would be a misleading one. Named rather than implied, so that
+ * every company-wide reading in this system is visible at its call site.
+ */
+export const COMPANY_WIDE_METRICS: MetricScope = { sql: 'TRUE', values: [], companyWide: true };
+
+/**
  * GP-05 — CRM metrics.
  *
  * Every number here is counted from this website's own lead records. The rules the whole
@@ -65,17 +94,26 @@ export function periodOf(value: unknown): (typeof PERIODS)[number] {
 }
 
 /**
- * The period filter, as one reusable SQL fragment plus its parameters.
+ * The period filter and the viewer's scope, as one WHERE clause.
  *
  * All the period-scoped figures use the same fragment on the same column
  * (`inquiries.created_at`), so "new leads", the qualification rate and the conversion
  * rate are all talking about one identical set of leads. Mixing date columns between
  * numerator and denominator is the classic way a dashboard produces a rate above 100%.
+ *
+ * Scope parameters come first ($1 onwards) and the period's day count takes the next
+ * placeholder, so the two fragments can be composed without renumbering either. Every
+ * counted figure below goes through this: a figure that forgets the scope is a figure that
+ * reports the whole business to somebody who may open three leads of it.
  */
-function periodClause(period: PeriodValue, alias = 'i'): { sql: string; values: unknown[] } {
+function scopedClause(period: PeriodValue, scope: MetricScope, alias = 'i'): { sql: string; values: unknown[] } {
   const days = periodOf(period).days;
-  if (days === null) return { sql: 'TRUE', values: [] };
-  return { sql: `${alias}.created_at > now() - ($1 || ' days')::interval`, values: [String(days)] };
+  if (days === null) return { sql: scope.sql, values: [...scope.values] };
+  const d = `$${scope.values.length + 1}`;
+  return {
+    sql: `${scope.sql} AND ${alias}.created_at > now() - (${d} || ' days')::interval`,
+    values: [...scope.values, String(days)],
+  };
 }
 
 export type Snapshot = {
@@ -98,14 +136,18 @@ export type Snapshot = {
   prev_period_leads: number;
 };
 
-export async function snapshot(period: PeriodValue): Promise<Snapshot> {
+export async function snapshot(period: PeriodValue, scope: MetricScope): Promise<Snapshot> {
   const days = periodOf(period).days;
-  const inPeriod = days === null ? 'TRUE' : `created_at > now() - ($1 || ' days')::interval`;
+  // The scope fragment goes in the WHERE clause, not onto the rows afterwards: these are
+  // COUNTs, and "afterwards" would mean they had already been counted over the whole
+  // business. Its own placeholders are $1…$n, so the period's day count takes the next one.
+  const d = `$${scope.values.length + 1}`;
+  const inPeriod = days === null ? 'TRUE' : `created_at > now() - (${d} || ' days')::interval`;
   const inPrevPeriod =
     days === null
       ? 'FALSE'
-      : `created_at <= now() - ($1 || ' days')::interval AND created_at > now() - (($1::int * 2) || ' days')::interval`;
-  const values = days === null ? [] : [String(days)];
+      : `created_at <= now() - (${d} || ' days')::interval AND created_at > now() - ((${d}::int * 2) || ' days')::interval`;
+  const values: unknown[] = days === null ? [...scope.values] : [...scope.values, String(days)];
 
   const row = await queryOne<Snapshot>(
     `SELECT
@@ -126,7 +168,8 @@ export async function snapshot(period: PeriodValue): Promise<Snapshot> {
        COUNT(*) FILTER (WHERE ${inPeriod} AND stage = 'converted')::int        AS period_converted,
        COUNT(*) FILTER (WHERE ${inPeriod} AND first_contacted_at IS NOT NULL)::int AS period_contacted,
        COUNT(*) FILTER (WHERE ${inPrevPeriod})::int                           AS prev_period_leads
-     FROM inquiries`,
+     FROM inquiries i
+     WHERE ${scope.sql}`,
     values,
   );
   return (
@@ -151,17 +194,17 @@ export function rate(numerator: number, denominator: number): number | null {
 
 export type Distribution = { key: string; label: string; n: number };
 
-export async function stageDistribution(period: PeriodValue): Promise<Distribution[]> {
-  const { sql, values } = periodClause(period);
+export async function stageDistribution(period: PeriodValue, scope: MetricScope): Promise<Distribution[]> {
+  const { sql, values } = scopedClause(period, scope);
   return query<Distribution>(
-    `SELECT stage AS key, stage AS label, COUNT(*)::int AS n
-       FROM inquiries i WHERE ${sql} GROUP BY stage ORDER BY n DESC`,
+    `SELECT i.stage AS key, i.stage AS label, COUNT(*)::int AS n
+       FROM inquiries i WHERE ${sql} GROUP BY i.stage ORDER BY n DESC`,
     values,
   );
 }
 
-export async function sourceDistribution(period: PeriodValue): Promise<Distribution[]> {
-  const { sql, values } = periodClause(period);
+export async function sourceDistribution(period: PeriodValue, scope: MetricScope): Promise<Distribution[]> {
+  const { sql, values } = scopedClause(period, scope);
   return query<Distribution>(
     `SELECT i.source AS key, i.source AS label, COUNT(*)::int AS n
        FROM inquiries i WHERE ${sql} GROUP BY i.source ORDER BY n DESC`,
@@ -187,8 +230,8 @@ export type CampaignRow = {
  * screen that renders this says so, rather than leaving an empty column that looks like a
  * zero.
  */
-export async function campaignPerformance(period: PeriodValue): Promise<CampaignRow[]> {
-  const { sql, values } = periodClause(period);
+export async function campaignPerformance(period: PeriodValue, scope: MetricScope): Promise<CampaignRow[]> {
+  const { sql, values } = scopedClause(period, scope);
   return query<CampaignRow>(
     `SELECT att.utm_campaign, att.utm_source, att.utm_medium,
             COUNT(*)::int                                               AS leads,
@@ -208,8 +251,8 @@ export async function campaignPerformance(period: PeriodValue): Promise<Campaign
 export type InterestRow = { label: string; kind: string; leads: number; converted: number };
 
 /** What leads are asking about — the service, product or project named on the lead. */
-export async function interestDemand(period: PeriodValue): Promise<InterestRow[]> {
-  const { sql, values } = periodClause(period);
+export async function interestDemand(period: PeriodValue, scope: MetricScope): Promise<InterestRow[]> {
+  const { sql, values } = scopedClause(period, scope);
   return query<InterestRow>(
     `SELECT COALESCE(NULLIF(i.interest_title, ''), NULLIF(i.service_title, ''), 'Not specified') AS label,
             COALESCE(i.interest_type, 'service')                                                AS kind,
@@ -231,25 +274,26 @@ export type TrendPoint = { bucket: string; leads: number; converted: number };
  * `generate_series` rather than skipped, so a quiet week shows as a gap at zero instead of
  * silently compressing the axis.
  */
-export async function trend(period: PeriodValue): Promise<TrendPoint[]> {
+export async function trend(period: PeriodValue, scope: MetricScope): Promise<TrendPoint[]> {
   const days = periodOf(period).days;
   const monthly = days === null || days > 120;
   const span = days ?? 365;
   const unit = monthly ? 'month' : 'day';
+  const d = `$${scope.values.length + 1}`;
   return query<TrendPoint>(
     `WITH buckets AS (
         SELECT generate_series(
-                 date_trunc('${unit}', (now() AT TIME ZONE '${BUSINESS_TZ}') - ($1 || ' days')::interval),
+                 date_trunc('${unit}', (now() AT TIME ZONE '${BUSINESS_TZ}') - (${d} || ' days')::interval),
                  date_trunc('${unit}', (now() AT TIME ZONE '${BUSINESS_TZ}')),
                  '1 ${unit}'::interval
                ) AS bucket
       ),
       leads AS (
-        SELECT date_trunc('${unit}', (created_at AT TIME ZONE '${BUSINESS_TZ}')) AS bucket,
-               COUNT(*)::int                                      AS leads,
-               COUNT(*) FILTER (WHERE stage = 'converted')::int    AS converted
-          FROM inquiries
-         WHERE created_at > now() - ($1 || ' days')::interval
+        SELECT date_trunc('${unit}', (i.created_at AT TIME ZONE '${BUSINESS_TZ}')) AS bucket,
+               COUNT(*)::int                                        AS leads,
+               COUNT(*) FILTER (WHERE i.stage = 'converted')::int    AS converted
+          FROM inquiries i
+         WHERE ${scope.sql} AND i.created_at > now() - (${d} || ' days')::interval
          GROUP BY 1
       )
       SELECT to_char(b.bucket, '${monthly ? 'YYYY-MM' : 'YYYY-MM-DD'}') AS bucket,
@@ -257,35 +301,48 @@ export async function trend(period: PeriodValue): Promise<TrendPoint[]> {
              COALESCE(l.converted, 0) AS converted
         FROM buckets b LEFT JOIN leads l ON l.bucket = b.bucket
        ORDER BY b.bucket`,
-    [String(span)],
+    [...scope.values, String(span)],
   );
 }
 
 export type OwnerLoad = { id: number | null; name: string; open_leads: number; overdue_tasks: number; converted: number };
 
-export async function ownerLoad(): Promise<OwnerLoad[]> {
-  return query<OwnerLoad>(
+export async function ownerLoad(scope: MetricScope): Promise<OwnerLoad[]> {
+  // Team workload is a statement about other people's work. A viewer without company-wide
+  // figures is shown their own row only — not a redacted list of colleagues, which would
+  // still disclose who exists and how many leads each is carrying.
+  const d = `$${scope.values.length + 1}`;
+  const rows = await query<OwnerLoad>(
     `SELECT a.id, a.name,
             COUNT(i.id) FILTER (WHERE i.stage NOT IN ('converted','lost','disqualified','closed_unspecified'))::int AS open_leads,
             (SELECT COUNT(*)::int FROM lead_tasks t WHERE t.assigned_to = a.id AND t.status = 'pending' AND t.due_at < now()) AS overdue_tasks,
             COUNT(i.id) FILTER (WHERE i.stage = 'converted')::int AS converted
-       FROM admins a LEFT JOIN inquiries i ON i.assigned_to = a.id
+       FROM admins a LEFT JOIN inquiries i ON i.assigned_to = a.id AND ${scope.sql}
+      WHERE ${scope.companyWide ? 'TRUE' : `a.id = ${d}`}
       GROUP BY a.id, a.name ORDER BY a.name`,
+    scope.companyWide ? [...scope.values] : [...scope.values, scope.viewerId ?? -1],
   );
+  return rows;
 }
 
 /** Attribution coverage — how much of the lead base has any attribution at all. */
-export async function attributionCoverage(): Promise<{ total: number; captured: number; unknown: number; by_provenance: Distribution[] }> {
+export async function attributionCoverage(
+  scope: MetricScope,
+): Promise<{ total: number; captured: number; unknown: number; by_provenance: Distribution[] }> {
   const totals = await queryOne<{ total: number; captured: number; unknown: number }>(
     `SELECT COUNT(*)::int AS total,
             COUNT(*) FILTER (WHERE att.provenance IS NOT NULL AND att.provenance <> 'unknown')::int AS captured,
             COUNT(*) FILTER (WHERE att.provenance IS NULL OR att.provenance = 'unknown')::int       AS unknown
-       FROM inquiries i LEFT JOIN lead_attribution att ON att.inquiry_id = i.id`,
+       FROM inquiries i LEFT JOIN lead_attribution att ON att.inquiry_id = i.id
+      WHERE ${scope.sql}`,
+    [...scope.values],
   );
   const by = await query<Distribution>(
     `SELECT COALESCE(att.provenance, 'unknown') AS key, COALESCE(att.provenance, 'unknown') AS label, COUNT(*)::int AS n
        FROM inquiries i LEFT JOIN lead_attribution att ON att.inquiry_id = i.id
+      WHERE ${scope.sql}
       GROUP BY 1, 2 ORDER BY n DESC`,
+    [...scope.values],
   );
   return { total: totals?.total ?? 0, captured: totals?.captured ?? 0, unknown: totals?.unknown ?? 0, by_provenance: by };
 }

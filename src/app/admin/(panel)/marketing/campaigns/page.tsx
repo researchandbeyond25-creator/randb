@@ -1,10 +1,11 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
-import { requireAdmin } from '@/lib/auth';
 import { FilterBar } from '@/components/admin/kit/controls';
 import { EmptyState, InlineMessage } from '@/components/admin/kit/feedback';
 import { MetricCard } from '@/components/admin/kit/MetricCard';
 import { LinkButton, PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
 import {
+  COMPANY_WIDE_METRICS,
   campaignPerformance,
   isPeriod,
   METRIC_DEFINITIONS,
@@ -39,12 +40,21 @@ import {
 type Query = { period?: string };
 
 export default async function CampaignsPage({ searchParams }: { searchParams: Promise<Query> }) {
-  await requireAdmin();
+  await requirePermission('marketing.view');
   const params = await searchParams;
   const period: PeriodValue = isPeriod(params.period) ? params.period : '30d';
   const chosen = periodOf(period);
 
-  const [rows, counts, series] = await Promise.all([campaignPerformance(period), snapshot(period), trend(period)]);
+  // GP-08.1 — company-wide, and deliberately so: `marketing.view` is itself the grant for
+  // business-wide acquisition reporting (its registry description says as much), and
+  // campaign totals narrowed to one operator's assigned leads would be a misleading
+  // marketing report rather than a safer one. Said out loud at the call site instead of
+  // being the silent default.
+  const [rows, counts, series] = await Promise.all([
+    campaignPerformance(period, COMPANY_WIDE_METRICS),
+    snapshot(period, COMPANY_WIDE_METRICS),
+    trend(period, COMPANY_WIDE_METRICS),
+  ]);
 
   const campaignLeads = rows.reduce((sum, row) => sum + row.leads, 0);
   const campaignConverted = rows.reduce((sum, row) => sum + row.converted, 0);

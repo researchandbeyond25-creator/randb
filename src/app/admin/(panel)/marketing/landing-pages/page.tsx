@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import { FilterBar } from '@/components/admin/kit/controls';
 import { EmptyState, InlineMessage } from '@/components/admin/kit/feedback';
 import { PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
@@ -14,7 +14,7 @@ import { landingPerformance } from '@/lib/analytics/metrics';
  */
 
 export default async function LandingPagesPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
-  await requireAdmin();
+  await requirePermission('marketing.view');
   const params = await searchParams;
   const period: PeriodValue = isPeriod(params.period) ? params.period : '30d';
   const rows = await landingPerformance(period);

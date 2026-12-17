@@ -2,9 +2,10 @@ import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getCurrentAdmin, startSession } from '@/lib/auth';
-import { queryOne } from '@/lib/db';
+import { query, queryOne } from '@/lib/db';
 import { verifyPassword } from '@/lib/password';
-import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/security/ingress';
+import { allow } from '@/lib/security/rate-limit';
 
 export const metadata = { title: 'Admin login — Research & Beyond', robots: { index: false } };
 export const dynamic = 'force-dynamic';
@@ -17,18 +18,28 @@ async function login(formData: FormData) {
 
   if (!email || !password) redirect('/admin/login?error=missing');
   if (email.length > 254 || password.length > 256) redirect('/admin/login?error=invalid');
-  if (!rateLimit(`login-ip:${clientIp(await headers())}`, 30, 10 * 60 * 1000)) redirect('/admin/login?error=throttled');
-  if (!rateLimit(`login:${email}`, 8, 10 * 60 * 1000)) redirect('/admin/login?error=throttled');
+  // Both buckets are shared across processes and fail closed: a sign-in endpoint whose
+  // limiter is unavailable is exactly when the limit matters most.
+  if (!(await allow('login_ip', clientIp(await headers())))) redirect('/admin/login?error=throttled');
+  if (!(await allow('login_email', email))) redirect('/admin/login?error=throttled');
 
-  const admin = await queryOne<{ id: number; password_hash: string }>(
-    'SELECT id, password_hash FROM admins WHERE email = $1',
+  const admin = await queryOne<{ id: number; password_hash: string; is_active: boolean; session_epoch: number }>(
+    'SELECT id, password_hash, is_active, session_epoch FROM admins WHERE email = $1',
     [email],
   );
   if (!admin || !verifyPassword(password, admin.password_hash)) {
     redirect('/admin/login?error=invalid');
   }
+  /**
+   * GP-07.4. A disabled account is refused here, after the password check rather than
+   * before it, so the response cannot be used to tell a disabled account from a wrong
+   * password. The message is deliberately its own: somebody whose access was withdrawn
+   * should be told that, not left thinking they mistyped.
+   */
+  if (!admin.is_active) redirect('/admin/login?error=disabled');
 
-  await startSession(admin.id, admin.password_hash);
+  await startSession(admin.id, admin.password_hash, admin.session_epoch);
+  await query('UPDATE admins SET last_login_at = now() WHERE id = $1', [admin.id]);
   redirect('/admin');
 }
 
@@ -36,6 +47,7 @@ const MESSAGES: Record<string, string> = {
   missing: 'Enter your email and password.',
   invalid: 'Email or password is incorrect.',
   throttled: 'Too many attempts. Try again in a few minutes.',
+  disabled: 'This account has been disabled. Ask the owner to reactivate it.',
 };
 
 export default async function LoginPage({

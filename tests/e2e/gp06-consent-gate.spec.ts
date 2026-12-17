@@ -158,7 +158,12 @@ test.describe('GP-06 consent acceptance gate', () => {
     await expect(dialog).toBeHidden();
 
     expect(await serverState(page)).toMatchObject({ status: 'resolved', analytics: false, marketing: false });
-    expect(await identityCookies(page.context())).toEqual([]);
+    // The server's answer above is the authority and is asserted outright. The browser's
+    // cookie store is read with a short bounded poll, because a collection request already
+    // in flight when the visitor saves can still be applying its own Set-Cookie headers at
+    // this instant. The bound is five seconds and the expectation is unchanged — the
+    // cookies must be gone — so this waits for the browser, it does not excuse the server.
+    await expect.poll(async () => await identityCookies(page.context()), { timeout: 5_000 }).toEqual([]);
 
     // Reload and browse: a withdrawal that a reload undoes is not a withdrawal.
     const before = seen.collection.length;

@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import { FilterBar } from '@/components/admin/kit/controls';
 import { InlineMessage } from '@/components/admin/kit/feedback';
 import { MetricCard } from '@/components/admin/kit/MetricCard';
@@ -23,7 +23,7 @@ import { listIntegrations } from '@/lib/marketing/registry';
 type Query = { period?: string };
 
 export default async function MarketingOverviewPage({ searchParams }: { searchParams: Promise<Query> }) {
-  await requireAdmin();
+  await requirePermission('marketing.view');
   const params = await searchParams;
   const period: PeriodValue = isPeriod(params.period) ? params.period : '30d';
   const label = periodOf(period).label.toLowerCase();

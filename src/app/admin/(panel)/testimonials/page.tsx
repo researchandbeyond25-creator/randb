@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import Flash from '@/components/admin/Flash';
 import TestimonialsTable, { type TestimonialRow } from '@/components/admin/tables/TestimonialsTable';
 import { LinkButton, PageHeader } from '@/components/admin/kit/surfaces';
@@ -19,7 +19,7 @@ export default async function TestimonialsPage({
 }: {
   searchParams: Promise<{ saved?: string; deleted?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const flash = await searchParams;
   const testimonials = await query<Testimonial>('SELECT * FROM testimonials ORDER BY sort_order, id');
 

@@ -1,5 +1,5 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
-import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/admin/Flash';
 import { LinkButton, PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
 import { Pill } from '@/components/admin/kit/status';
@@ -28,7 +28,7 @@ export default async function CtasPage({
 }: {
   searchParams: Promise<{ saved?: string; deleted?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const flash = await searchParams;
   const rows = await listCtas();
   const active = rows.filter((r) => r.is_active).length;

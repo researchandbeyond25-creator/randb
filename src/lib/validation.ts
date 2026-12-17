@@ -18,12 +18,12 @@ export function makeInquirySchema(lang: Lang) {
       .min(6, m.phone)
       .max(30, m.phoneLong)
       .regex(/^[+\d\s()-]+$/, m.phoneChars),
-    contact_method: z.enum(values(CONTACT_METHODS), { errorMap: () => ({ message: m.contactMethod }) }),
+    contact_method: z.enum(values(CONTACT_METHODS), { error: () => m.contactMethod }),
     service: z.string().trim().refine(
       (value) => value === 'other' || (/^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647),
       m.service,
     ),
-    budget_range: z.enum(values(BUDGET_RANGES), { errorMap: () => ({ message: m.budget }) }),
+    budget_range: z.enum(values(BUDGET_RANGES), { error: () => m.budget }),
     deadline: z
       .string()
       .trim()
@@ -65,8 +65,19 @@ export function makeInquirySchema(lang: Lang) {
 export type InquiryInput = z.infer<ReturnType<typeof makeInquirySchema>>;
 
 // ---------- Admin: content ----------
+/**
+ * An HTML checkbox, which is absent from the form data when it is unchecked.
+ *
+ * `.optional()` is load-bearing. Under zod 3 a union containing `z.undefined()` also
+ * satisfied a *missing* object key; under zod 4 it does not — a missing key is only
+ * accepted by an optional schema or one with a default. Without it every "turn this off"
+ * save was refused with a validation error about a field the owner never touched: hiding an
+ * FAQ, deactivating a service, unpublishing a testimonial. Found by the GP-07 acceptance
+ * run, which reproduced it through the real admin forms.
+ */
 const checkbox = z
   .union([z.literal('on'), z.literal('true'), z.literal(''), z.undefined(), z.null()])
+  .optional()
   .transform((v) => v === 'on' || v === 'true');
 
 const sortOrder = z.coerce.number().int().min(0).max(9999).default(0);

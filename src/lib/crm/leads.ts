@@ -2,6 +2,7 @@ import { query, queryOne } from '../db';
 import type { Attribution, LeadSource, Provenance } from './attribution';
 import { BOARD_STAGES, isPriority, isStage, type Priority, type StageValue } from './lifecycle';
 import { isInterestKind, isIntent, type InterestKind, type IntentValue } from './intents';
+import { leadScopeClause, type AdminIdentity } from '../access/session';
 
 /**
  * GP-05 — reading leads.
@@ -102,6 +103,19 @@ const LEAD_FROM = `
   LEFT JOIN lead_attribution att ON att.inquiry_id = i.id`;
 
 export type LeadFilters = {
+  /**
+   * GP-07.4 — who is asking.
+   *
+   * Record-level reach is part of the WHERE clause, not a check applied to rows that have
+   * already been read: an operator restricted to their own leads must not be able to reach
+   * another's through a filter, a page number, a sort order or a count. Passing the viewer
+   * through the filter object is what makes that structural — every query built here is
+   * scoped, including the ones that only count.
+   *
+   * It is optional only so that a report which has already applied its own scope clause can
+   * say so by leaving it out; an admin screen always passes it.
+   */
+  viewer?: AdminIdentity;
   q?: string;
   stage?: string;
   priority?: string;
@@ -155,6 +169,12 @@ function buildWhere(f: LeadFilters): { sql: string; values: unknown[] } {
     values.push(...vals);
     where.push(clause);
   };
+
+  // First, before any user-supplied filter: the viewer's own reach.
+  if (f.viewer) {
+    const scope = leadScopeClause(f.viewer, 'i', values.length + 1);
+    if (scope.sql !== 'TRUE') add(scope.sql, ...scope.values);
+  }
 
   if (f.q && f.q.trim()) {
     const like = `%${f.q.trim()}%`;

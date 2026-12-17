@@ -60,6 +60,10 @@
   --rb-accent-soft: rgb(28 95 232 / 0.1);
   --rb-danger: #c4183c;
   --rb-danger-soft: #fdecef;
+  /* Positive-direction accent, for a report delta that moved the right way. Paired with
+     --rb-danger so the two directions are read from the same scale. #13693a measures
+     5.72:1 on the lightest admin surface. */
+  --rb-success: #13693a;
   --rb-header: rgb(246 248 253 / 0.88);
 
   /* Layered navy-tinted shadows. Two stops read as real elevation; a single large blur
@@ -118,6 +122,7 @@
   --rb-accent-soft: rgb(110 164 255 / 0.14);
   --rb-danger: #ff8fa3;
   --rb-danger-soft: rgb(255 61 110 / 0.14);
+  --rb-success: #7fd8a4; /* 9.2:1 on the darkest surface */
   --rb-header: rgb(5 11 36 / 0.82);
 
   --rb-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
@@ -181,6 +186,7 @@
   --color-signal-600: var(--rb-accent-strong);
   --color-signal-soft: var(--rb-accent-soft);
   --color-danger: var(--rb-danger);
+  --color-success: var(--rb-success);
   --color-danger-soft: var(--rb-danger-soft);
 
   /* GP-02 semantic scales, so components stop hardcoding sizes and spacing */

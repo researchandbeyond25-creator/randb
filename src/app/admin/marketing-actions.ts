@@ -2,13 +2,13 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
+import { assertPermission } from '@/lib/access/guard';
 import { query, queryOne, transaction } from '@/lib/db';
 
 /**
  * GP-06 — every write the marketing and consent screens make.
  *
- * The rules from GP-05's crm-actions.ts hold here too: `requireAdmin()` first in every
+ * The rules from GP-05's crm-actions.ts hold here too: an authorization check first in every
  * function, one transaction per change, and an error comes back as a message rather than
  * an exception. Three more apply to this file in particular:
  *
@@ -57,7 +57,7 @@ const BOUNDS: Record<string, { min: number; max: number; label: string }> = {
 };
 
 export async function saveConsentSettings(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await assertPermission('consent.manage');
 
   const values: Record<string, number> = {};
   for (const [field, bound] of Object.entries(BOUNDS)) {
@@ -99,7 +99,7 @@ export async function saveConsentSettings(form: FormData) {
  * version, published by the action below.
  */
 export async function saveConsentCopy(form: FormData) {
-  await requireAdmin();
+  await assertPermission('consent.manage');
   const version = text(form, 'version', 40);
   if (!version) back({ error: 'The policy version is missing.' });
 
@@ -172,7 +172,7 @@ export async function saveConsentCopy(form: FormData) {
  * have already read rather than an empty banner.
  */
 export async function publishConsentVersion(form: FormData) {
-  await requireAdmin();
+  await assertPermission('consent.manage');
   const version = text(form, 'new_version', 40);
   if (!/^[0-9A-Za-z.\-_]{1,40}$/.test(version)) {
     back({ error: 'Use a short version name such as 2027-01-10, with no spaces.' });
@@ -240,7 +240,7 @@ const INTEGRATIONS_PAGE = '/admin/marketing/integrations';
  *     that could be a script, a tag or an HTML fragment gets past it.
  */
 export async function saveIntegration(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await assertPermission('marketing.integrations');
   const key = text(form, 'key', 40);
   const { ID_SHAPES, isIntegrationKey } = await import('@/lib/marketing/registry');
   if (!isIntegrationKey(key)) back({ error: 'Unknown integration.' }, INTEGRATIONS_PAGE);
@@ -293,7 +293,7 @@ export async function saveIntegration(form: FormData) {
  * if it could would be the most useful-looking false statement in the whole batch.
  */
 export async function checkIntegration(form: FormData) {
-  await requireAdmin();
+  await assertPermission('marketing.integrations');
   const key = text(form, 'key', 40);
   const { checkConfiguration, getIntegration, isIntegrationKey } = await import('@/lib/marketing/registry');
   if (!isIntegrationKey(key)) back({ error: 'Unknown integration.' }, INTEGRATIONS_PAGE);
@@ -326,7 +326,7 @@ const LINKS_PAGE = '/admin/marketing/links';
  * the page it is saved from says so next to it.
  */
 export async function saveCampaignLink(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await assertPermission('marketing.links');
 
   const label = text(form, 'label', 120);
   if (!label) back({ error: 'Give the link a label so it can be found again.' }, LINKS_PAGE);
@@ -377,7 +377,7 @@ export async function saveCampaignLink(form: FormData) {
 }
 
 export async function deleteCampaignLink(form: FormData) {
-  await requireAdmin();
+  await assertPermission('marketing.links');
   const id = Number(String(form.get('id') ?? ''));
   if (!Number.isInteger(id) || id <= 0) back({ error: 'Unknown link.' }, LINKS_PAGE);
   // Only ever a campaign link, only ever by id. This is the one delete in GP-06, and it

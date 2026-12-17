@@ -1,5 +1,5 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
-import { requireAdmin } from '@/lib/auth';
 import { PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
 import { InlineMessage } from '@/components/admin/kit/feedback';
 import PreviewFrames from '@/components/admin/cms/PreviewFrames';
@@ -17,7 +17,7 @@ import { formatDateTime } from '@/lib/format';
 export const dynamic = 'force-dynamic';
 
 export default async function PreviewPage() {
-  await requireAdmin();
+  await requirePermission('content.view');
   const state = await pageState();
 
   return (

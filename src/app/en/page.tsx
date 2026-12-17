@@ -3,7 +3,9 @@ import { campaignQuery, type PageQuery } from '@/lib/campaign';
 import { resolveConversion } from '@/lib/crm/capture';
 
 export const dynamic = 'force-dynamic';
-export const metadata = landingMetadata('en');
+// The homepage's metadata now reads the owner's SEO overrides from the database, so it
+// is produced per request by generateMetadata rather than exported as a constant.
+export const generateMetadata = () => landingMetadata('en');
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<PageQuery> }) {
   // GP-05: see the Bangla homepage — the conversion context is resolved on the server so

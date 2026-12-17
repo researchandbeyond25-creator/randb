@@ -1,6 +1,6 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
 import DeleteButton from '@/components/admin/DeleteButton';
 import { BilingualField, Field, FormActions, FormGrid, FormSection, LangNote, Toggle } from '@/components/admin/kit/form';
 import { InlineMessage } from '@/components/admin/kit/feedback';
@@ -16,7 +16,7 @@ export default async function FaqEditPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const { id } = await params;
   const { error } = await searchParams;
   const isNew = id === 'new';

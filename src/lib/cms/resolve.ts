@@ -374,6 +374,10 @@ export type SeoFields = {
   canonical: string;
   ogMedia: ReturnType<typeof toMediaRef>;
   noindex: boolean;
+  /** GP-07.2 additions. Absent on a snapshot published before migration 0010. */
+  nofollow: boolean;
+  ogTitle: string;
+  ogDescription: string;
 };
 
 function seoOf(row: Snap, ctx: Ctx): SeoFields {
@@ -383,6 +387,9 @@ function seoOf(row: Snap, ctx: Ctx): SeoFields {
     canonical: s(row, 'seo_canonical'),
     ogMedia: ref(ctx, row, 'seo_og_media_id'),
     noindex: b(row, 'seo_noindex'),
+    nofollow: b(row, 'seo_nofollow'),
+    ogTitle: pick(ctx.lang, s(row, 'seo_og_title_bn'), s(row, 'seo_og_title_en')),
+    ogDescription: pick(ctx.lang, s(row, 'seo_og_description_bn'), s(row, 'seo_og_description_en')),
   };
 }
 

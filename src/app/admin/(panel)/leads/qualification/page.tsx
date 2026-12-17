@@ -1,5 +1,6 @@
+import { requirePermission } from '@/lib/access/guard';
+import { aggregateScopeClause } from '@/lib/access/session';
 import Link from 'next/link';
-import { requireAdmin } from '@/lib/auth';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
 import { CompletenessMeter, PriorityPill, ScoreBadge, StagePill } from '@/components/admin/crm/pills';
 import { FilterBar, Pagination } from '@/components/admin/kit/controls';
@@ -27,7 +28,7 @@ import { formatDate } from '@/lib/format';
 type Query = { qualification?: string; page?: string; saved?: string; error?: string };
 
 export default async function QualificationPage({ searchParams }: { searchParams: Promise<Query> }) {
-  await requireAdmin();
+  const admin = await requirePermission('leads.qualify');
   const params = await searchParams;
   const filter = QUALIFICATION_FILTERS.some((f) => f.value === params.qualification)
     ? params.qualification!
@@ -35,8 +36,14 @@ export default async function QualificationPage({ searchParams }: { searchParams
 
   const [{ rows, total, page, pages }, counts] = await Promise.all([
     // Open leads only: assessing something already won or lost is busywork.
-    listLeads({ qualification: filter, stage: 'open', sort: filter === 'unassessed' ? 'oldest' : 'score' }, Math.max(1, Number(params.page) || 1)),
-    snapshot('all'),
+    listLeads(
+      { viewer: admin, qualification: filter, stage: 'open', sort: filter === 'unassessed' ? 'oldest' : 'score' },
+      Math.max(1, Number(params.page) || 1),
+    ),
+    // GP-08.1 — the headline counts on this screen are counted inside the same record
+    // scope as the list beneath them, unless this administrator holds
+    // `dashboard.company_metrics`. A count and the list it summarizes must agree.
+    snapshot('all', aggregateScopeClause(admin, 'i', 1)),
   ]);
 
   const hrefFor = (value: string, nextPage?: string) => {

@@ -4,6 +4,7 @@ import PageShell, { cmsMetadata } from '@/components/site/public/PageShell';
 import { ProductDetail } from '@/components/site/public/Details';
 import { getPublishedProduct } from '@/lib/cms/resolve';
 import { campaignQuery, type PageQuery } from '@/lib/campaign';
+import { BreadcrumbStructuredData, detailTrail } from '@/components/site/StructuredData';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +41,9 @@ export default async function Page({
   return (
     <PageShell lang={LANG}>
       <ProductDetail campaign={campaign} lang={LANG} product={found.product} />
+      {/* GP-07.2 — BreadcrumbList only. Nothing here asserts a rating, a review or
+          a price, because this system holds none. */}
+      <BreadcrumbStructuredData trail={detailTrail(LANG, 'products', found.product.name, slug)} />
     </PageShell>
   );
 }

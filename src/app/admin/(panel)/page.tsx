@@ -1,5 +1,6 @@
+import { requirePermission } from '@/lib/access/guard';
+import { aggregateScopeClause, can } from '@/lib/access/session';
 import Link from 'next/link';
-import { requireAdmin } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { MetricCard } from '@/components/admin/kit/MetricCard';
@@ -40,16 +41,33 @@ type ContentCounts = {
 };
 
 export default async function DashboardPage() {
-  const admin = await requireAdmin();
+  const admin = await requirePermission('dashboard.view');
+
+  /**
+   * GP-08.1 — which figures this person is allowed to be told.
+   *
+   * `dashboard.view` opens this screen. Whether its counters are counted across the whole
+   * business or inside this administrator's own record scope is a separate permission,
+   * `dashboard.company_metrics`, and the answer is applied inside every query below
+   * rather than by hiding company-wide numbers that were already fetched. The screen then
+   * says which of the two it is showing, because an unlabelled total is a total two people
+   * will read differently.
+   */
+  const scope = aggregateScopeClause(admin, 'i', 1);
+  const companyWide = scope.companyWide;
+  const seesContent = can(admin, 'content.view');
 
   const [counts, tasks, dueSoon, recent, attention, content, demand] = await Promise.all([
-    snapshot('30d'),
-    taskCounts(admin.id),
-    listTasks('overdue', { ownerId: admin.id, limit: 5 }),
-    listLeads({ sort: 'newest' }, 1),
+    snapshot('30d', scope),
+    taskCounts(admin.id, scope),
+    listTasks('overdue', { ownerId: admin.id, limit: 5, scope }),
+    listLeads({ viewer: admin, sort: 'newest' }, 1),
     // What actually needs a person: open, nobody assigned, oldest first.
-    listLeads({ stage: 'open', owner: 'unassigned', sort: 'oldest' }, 1),
-    queryOne<ContentCounts>(`
+    listLeads({ viewer: admin, stage: 'open', owner: 'unassigned', sort: 'oldest' }, 1),
+    // The website-content panel is CMS information, so it follows the CMS permission
+    // rather than this screen's. Someone who cannot open the CMS is not shown its counts.
+    seesContent
+      ? queryOne<ContentCounts>(`
       SELECT
         (SELECT COUNT(*)::int FROM services)                        AS services_total,
         (SELECT COUNT(*)::int FROM services WHERE is_active)        AS services_active,
@@ -57,15 +75,18 @@ export default async function DashboardPage() {
         (SELECT COUNT(*)::int FROM testimonials WHERE is_active)    AS testimonials_active,
         (SELECT COUNT(*)::int FROM faqs)                            AS faqs_total,
         (SELECT COUNT(*)::int FROM faqs WHERE is_active)            AS faqs_active
-    `),
+    `)
+      : Promise.resolve(null),
     query<{ service_title: string; n: number }>(
-      `SELECT COALESCE(NULLIF(interest_title, ''), service_title) AS service_title, COUNT(*)::int AS n
-         FROM inquiries
-        WHERE created_at > now() - interval '90 days'
-          AND COALESCE(NULLIF(interest_title, ''), service_title) <> ''
+      `SELECT COALESCE(NULLIF(i.interest_title, ''), i.service_title) AS service_title, COUNT(*)::int AS n
+         FROM inquiries i
+        WHERE ${scope.sql}
+          AND i.created_at > now() - interval '90 days'
+          AND COALESCE(NULLIF(i.interest_title, ''), i.service_title) <> ''
         GROUP BY 1
         ORDER BY n DESC, 1 ASC
         LIMIT 5`,
+      scope.values,
     ),
   ]);
 
@@ -78,7 +99,11 @@ export default async function DashboardPage() {
     <>
       <PageHeader
         title="Business overview"
-        description="Everything on this page is counted from this website's own records."
+        description={
+          companyWide
+            ? "Company-wide. Everything on this page is counted from this website's own records."
+            : 'Your leads only. These figures count the leads you are allowed to open, not the whole business.'
+        }
         actions={
           <>
             <LinkButton href="/admin/leads/follow-ups">Follow-ups</LinkButton>
@@ -343,6 +368,7 @@ export default async function DashboardPage() {
           </Panel>
 
           {/* --- website content ---------------------------------------------- */}
+          {content ? (
           <Panel className="overflow-hidden">
             <PanelHeader title="Website content" description="What the public pages are showing." />
             <ul>
@@ -383,12 +409,16 @@ export default async function DashboardPage() {
               ))}
             </ul>
           </Panel>
+          ) : null}
         </div>
       </div>
 
       <p className="text-subtle mt-6 text-[0.8rem]">
-        Figures come from the leads, follow-ups, services, testimonials and FAQ tables at the moment this page loaded.
-        Dates are counted in Asia/Dhaka.
+        Figures come from the leads, follow-ups{content ? ', services, testimonials and FAQ' : ''} tables at the moment
+        this page loaded. Dates are counted in Asia/Dhaka.
+        {companyWide
+          ? ' They count every lead in the business.'
+          : ' They count only the leads your access allows you to open, so they are smaller than the business totals.'}
       </p>
     </>
   );

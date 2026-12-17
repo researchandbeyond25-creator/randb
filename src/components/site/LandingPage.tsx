@@ -1,8 +1,8 @@
 ﻿import type { Metadata } from 'next';
 import { getLandingData } from '@/lib/data';
 import { defaultBusinessContent } from '@/lib/content/defaults';
-import { getDict, homePath, type Lang } from '@/lib/i18n';
-import { publicSiteUrl } from '@/lib/site-url';
+import { getDict, type Lang } from '@/lib/i18n';
+import { pageMetadata } from '@/lib/seo/metadata';
 import { getBusinessContent, getFooterContent, getHeroContent, type ReadMode } from '@/lib/cms/resolve';
 import { getDraftSections, getPublishedSections } from '@/lib/cms/page';
 import { publicNav } from '@/lib/cms/nav';
@@ -10,25 +10,22 @@ import type { Conversion } from '@/lib/crm/capture';
 import LandingView from './LandingView';
 
 /** Page title, description and the "this page also exists in …" links for search engines. */
-export function landingMetadata(lang: Lang): Metadata {
+/**
+ * The homepage's metadata.
+ *
+ * GP-07.2 routes it through the SEO resolver so the owner can override the homepage title
+ * and description from the SEO workspace like any other route. The dictionary values stay
+ * as the fallback, which is what the site shipped with and is still correct when no
+ * override exists.
+ */
+export async function landingMetadata(lang: Lang): Promise<Metadata> {
   const t = getDict(lang).meta;
-  const origin = publicSiteUrl()?.origin;
-  return {
-    title: t.title,
-    description: t.description,
-    alternates: origin ? {
-      canonical: homePath(lang),
-      languages: { bn: homePath('bn'), en: homePath('en'), 'x-default': homePath('bn') },
-    } : undefined,
-    openGraph: {
-      title: 'Research & Beyond',
-      description: t.ogDescription,
-      type: 'website',
-      url: origin ? origin + homePath(lang) : undefined,
-      locale: lang === 'bn' ? 'bn_BD' : 'en_US',
-      images: origin ? [{ url: origin + '/brand/og.png', width: 1200, height: 630, alt: 'Research & Beyond' }] : undefined,
-    },
-  };
+  return pageMetadata({
+    lang,
+    path: '/',
+    fallbackTitle: t.title,
+    fallbackDescription: t.description,
+  });
 }
 
 /**

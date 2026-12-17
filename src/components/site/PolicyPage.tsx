@@ -4,6 +4,7 @@ import { getSettings } from '@/lib/data';
 import { homePath, type Lang } from '@/lib/i18n';
 import { publicContacts } from '@/lib/public-contacts';
 import { publicSiteUrl } from '@/lib/site-url';
+import { pageMetadata } from '@/lib/seo/metadata';
 
 type Policy = 'privacy' | 'terms' | 'cookies';
 
@@ -21,8 +22,9 @@ const policies = {
       title: 'গোপনীয়তা নীতি',
       sections: [
         ['অনুসন্ধানে কী তথ্য নেওয়া হয়', 'ফর্মে নাম, ইমেইল, ফোন, যোগাযোগের পছন্দ, সেবা, বাজেট, ঐচ্ছিক সময়সীমা ও প্রজেক্টের বিবরণ নেওয়া হয়। এই ফর্মে কোনো ফাইল সংযুক্ত করা যায় না। আপনি কোন ধরনের অনুরোধ করেছেন — পরামর্শ, কোটেশন, ডেমো ইত্যাদি — এবং কোন সেবা, প্রোডাক্ট, প্রজেক্ট বা কেস স্টাডি দেখছিলেন, তা-ও সংরক্ষণ করা হয়। অপব্যবহার ঠেকাতে কনফিগার করা থাকলে আইপি ঠিকানা ব্যবহার ও সংরক্ষণ করা হতে পারে; এটি শুধু অপব্যবহার ঠেকানোর কাজেই ব্যবহৃত হয়, কখনোই আপনার পরিচয় হিসেবে নয়।'],
-        ['তথ্য কী কাজে লাগে', 'রিসার্চ অ্যান্ড বেয়ন্ড অনুরোধ পর্যালোচনা, পরামর্শ, ফলো-আপ এবং কোটেশন আলোচনার জন্য তথ্য ব্যবহার করে। অনুরোধ ডাটাবেসে থাকে এবং অনুমোদিত অ্যাডমিন তা দেখতে পারেন। ইমেইল চালু থাকলে মেইল সেবা প্রশাসকের নোটিফিকেশন ও গ্রাহকের নিশ্চিতকরণ বার্তা প্রক্রিয়া করে।'],
+        ['তথ্য কী কাজে লাগে', 'রিসার্চ অ্যান্ড বেয়ন্ড অনুরোধ পর্যালোচনা, পরামর্শ, ফলো-আপ এবং কোটেশন আলোচনার জন্য তথ্য ব্যবহার করে। অনুরোধ ডাটাবেসে থাকে এবং অনুমোদিত অ্যাডমিন তা দেখতে পারেন — কে কী দেখতে বা করতে পারবেন তা তাঁর দায়িত্ব অনুযায়ী সীমিত, এবং প্রশাসকের পদক্ষেপগুলো অভ্যন্তরীণ নিরীক্ষা-রেকর্ডে লেখা হয় (সেখানে আপনার বার্তা বা ব্যক্তিগত তথ্যের অনুলিপি রাখা হয় না)। ইমেইল চালু থাকলে মেইল সেবা প্রশাসকের নোটিফিকেশন ও গ্রাহকের নিশ্চিতকরণ বার্তা প্রক্রিয়া করে।'],
         ['আপনার সঙ্গে যোগাযোগ', 'আপনার দেওয়া ইমেইল, ফোন বা হোয়াটসঅ্যাপে প্রজেক্ট নিয়ে যোগাযোগ করা হয়। ফর্ম জমা দিলে একটি নিশ্চিতকরণ ইমেইল যেতে পারে এবং অফিসিয়াল ইনবক্সে একটি নোটিফিকেশন যায়। আমরা সপ্তাহের সাত দিন, ২৪ ঘণ্টা অনুসন্ধান গ্রহণ করি এবং সাধারণত ২৪ ঘণ্টার মধ্যে উত্তর দিই — এটি প্রত্যাশিত সময়, কোনো নিশ্চিত সেবা-স্তরের প্রতিশ্রুতি নয়। কোনো বিপণন তালিকায় আপনাকে যোগ করা হয় না।'],
+        ['আমাদের পাঠানো উত্তর', 'অনুমোদিত কোনো প্রশাসক অ্যাডমিন প্যানেল থেকে আপনাকে ইমেইলে উত্তর দিলে প্যানেলে লেখা থাকে — কোন ঠিকানায়, কোন টেমপ্লেটে, কোন ভাষায় এবং কী বার্তা পাঠানো হয়েছিল, যাতে আপনাকে কী বলা হয়েছে তা দলের কাছে স্পষ্ট থাকে। এখানে মেইল সার্ভার বার্তাটি গ্রহণ করেছে কি না সেটিই লেখা হয়; বার্তাটি আপনার ইনবক্সে পৌঁছেছে তার প্রমাণ এটি নয়, এবং প্যানেলে তেমন দাবিও করা হয় না। এই রেকর্ড সর্বোচ্চ ৩৬ মাস রাখা হয়। প্যানেলে হোয়াটসঅ্যাপ বা ফোন লিংকে ক্লিক করলে শুধু আমাদের দিকে সেই অ্যাপটি খোলে — তাতে আপনার কাছে কোনো বার্তা যায় না। আপনাকে এখনো কোনো বিপণন তালিকায় যোগ করা হয় না এবং প্যানেল থেকে গণ-ইমেইল পাঠানোর কোনো ব্যবস্থা নেই।'],
         ['তথ্য কোথায় প্রক্রিয়া হয়', 'ওয়েবসাইটটি হোস্টিংগারের ম্যানেজড হোস্টিংয়ে (ভারত) চলে এবং অনুসন্ধানগুলো এইভেন-পরিচালিত পোস্টগ্রেসকিউএল ডাটাবেসে (সিঙ্গাপুর) যাচাই করা টিএলএস সংযোগের মাধ্যমে সংরক্ষিত হয়। প্রশাসকের আপলোড করা ফাইলের জন্য ক্লাউডফ্লেয়ার আর২-এর একটি প্রাইভেট বাকেট কনফিগার করা আছে; পাবলিক ফর্ম থেকে কোনো ফাইল নেওয়া হয় না। ইমেইল যায় কনফিগার করা মেইল সরবরাহকারীর মাধ্যমে। অর্থাৎ আপনার তথ্য বাংলাদেশের বাইরে প্রক্রিয়া ও সংরক্ষিত হতে পারে।'],
         ['কুকি ও ট্র্যাকিং', 'অপরিহার্য ছাড়া কিছুই আপনার অনুমতি ছাড়া চালু হয় না। অপরিহার্য হলো: প্রশাসকের লগইন সেশন কুকি (শুধু প্রশাসকের ব্রাউজারে) এবং আপনার সিদ্ধান্ত মনে রাখার কুকি — আপনি “না” বললেও সেটি মনে রাখার জন্যই এটি দরকার। আপনার থিমের পছন্দ আপনার নিজের ব্রাউজারেই থাকে। পরিমাপ ও বিজ্ঞাপন ঐচ্ছিক এবং শুরুতে বন্ধ; আপনি অনুমতি না দিলে কোনো দর্শনার্থী শনাক্তকারী তৈরি হয় না এবং কোনো তৃতীয় পক্ষকে কিছু পাঠানো হয় না। এই মুহূর্তে কোনো বিজ্ঞাপন প্ল্যাটফর্মের সংযোগ চালু করা নেই। আপনি যদি utm প্যারামিটারসহ কোনো লিংকে আসেন, সেই পাঁচটি মান আপনার অনুসন্ধানের সঙ্গে সংরক্ষিত হয় — সঙ্গে যে সাইট থেকে এসেছেন তার নাম এবং যে পৃষ্ঠাগুলো থেকে এসেছেন ও জমা দিয়েছেন তার পথ। এর জন্য কোনো কুকি বসে না। বিস্তারিত কুকি নীতিতে দেখুন।'],
         ['গবেষণা তথ্য ও গোপনীয়তা', 'এই ফর্মে ফাইল নেওয়া হয় না। প্রজেক্টের প্রাথমিক বিবরণে ব্যক্তিকে শনাক্ত করা যায় এমন গবেষণা তথ্য, পাসওয়ার্ড বা সংবেদনশীল তথ্য দেবেন না। প্রয়োজনে অনুমতি, তথ্য পাঠানোর পদ্ধতি ও গোপনীয়তার শর্ত আলাদাভাবে ঠিক করুন। গ্রাহকের তথ্য গোপন রাখা আমাদের দায়িত্ব এবং তা শুধু সম্মত কাজের জন্যই ব্যবহার করা হয়।'],
@@ -63,8 +65,9 @@ const policies = {
       title: 'Privacy Policy',
       sections: [
         ['What the inquiry form collects', 'The form asks for your name, email, phone, contact preference, service, budget, optional deadline and project description. It accepts no file attachments. It also records which kind of request you chose — a consultation, a quotation, a demonstration and so on — and which service, product, project or case study you were looking at. When configured, the service may use and store an IP address for abuse prevention; it is used for abuse prevention only and never as your identity.'],
-        ['How inquiry information is used', 'Research & Beyond uses inquiries for review, consultation, follow-up and quotation discussions. Inquiries are stored in a database and available to authorized admins. When email is configured, the mail provider processes the admin notification and client confirmation.'],
+        ['How inquiry information is used', 'Research & Beyond uses inquiries for review, consultation, follow-up and quotation discussions. Inquiries are stored in a database and available to authorized admins — what each administrator can see and do is limited to their role, and administrator actions are written to an internal audit record, which holds no copy of your message or your personal details. When email is configured, the mail provider processes the admin notification and client confirmation.'],
         ['How we contact you', 'We reply about your project using the email, phone or WhatsApp number you provide. Sending the form may trigger a confirmation email to you and a notification to our official inbox. We accept inquiries 24/7 and typically reply within 24 hours — that is our expected response time, not a guaranteed service level. You are not added to any marketing list.'],
+        ['Replies we send you', 'When an authorized administrator replies to you by email from the admin panel, the panel records that a message was sent, to which address, which template and language were used, and the text that was sent, so the team can see what you were told. What it records is what our mail server accepted — that is not proof the message reached your inbox, and nothing in the panel claims otherwise. These records are kept for up to 36 months. Clicking a WhatsApp or phone link in the panel only opens that app on our side; it sends you nothing by itself. You are still not added to any marketing list, and the panel has no way to send bulk email.'],
         ['Where your information is processed', 'The website runs on Hostinger managed hosting in India, and inquiries are stored in an Aiven-managed PostgreSQL database in Singapore over a verified TLS connection. A private Cloudflare R2 bucket is configured for files uploaded by admins; the public form accepts no files. Email is delivered through the configured mail provider. Your information may therefore be processed and stored outside Bangladesh.'],
         ['Cookies and tracking', 'Nothing beyond the strictly necessary runs without your permission. The strictly necessary are the admin login session cookie, which is only ever set in an administrator’s browser, and the cookie that remembers your own decision — which is needed precisely so that a “no” survives a reload. Your theme preference stays in your browser. Measurement and advertising are optional and start switched off: unless you allow them, no visitor identifier is created and nothing is sent to any third party. No advertising platform connection is switched on at present. If you arrive on a link carrying utm parameters, those five values are stored with your inquiry, together with the name of the referring site and the paths of the page you arrived on and submitted from; no cookie is set for that. The cookie policy sets all of this out in full.'],
         ['Research data and confidentiality', 'The form accepts text only. Leave identifiable research data, passwords and sensitive material out of the initial inquiry. Discuss permissions, transfer and confidentiality before sharing any necessary material. Keeping client information confidential is our obligation, and it is used only for the agreed work.'],
@@ -107,19 +110,19 @@ export function policySections(lang: Lang, policy: Policy): readonly string[][] 
   return policies[lang][policy].sections;
 }
 
-export function policyMetadata(lang: Lang, policy: Policy): Metadata {
-  const origin = publicSiteUrl()?.origin;
-  return {
-    title: `${policies[lang][policy].title} | Research & Beyond`,
-    alternates: origin ? {
-      canonical: policyPath(lang, policy),
-      languages: {
-        bn: policyPath('bn', policy),
-        en: policyPath('en', policy),
-        'x-default': policyPath('bn', policy),
-      },
-    } : undefined,
-  };
+/**
+ * A legal page's metadata, through the SEO resolver.
+ *
+ * These pages are in `seo_pages` as managed routes, so the owner can set their title and
+ * description, mark one noindex, or keep one out of the sitemap, without a developer. The
+ * shipped heading remains the fallback.
+ */
+export function policyMetadata(lang: Lang, policy: Policy): Promise<Metadata> {
+  return pageMetadata({
+    lang,
+    path: policyPath('bn', policy),
+    fallbackTitle: policies[lang][policy].title,
+  });
 }
 
 export default async function PolicyPage({ lang, policy, query }: { lang: Lang; policy: Policy; query: PageQuery }) {

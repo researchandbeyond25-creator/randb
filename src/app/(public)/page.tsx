@@ -3,7 +3,9 @@ import { campaignQuery, type PageQuery } from '@/lib/campaign';
 import { resolveConversion } from '@/lib/crm/capture';
 
 export const dynamic = 'force-dynamic';
-export const metadata = landingMetadata('bn');
+// The homepage's metadata now reads the owner's SEO overrides from the database, so it
+// is produced per request by generateMetadata rather than exported as a constant.
+export const generateMetadata = () => landingMetadata('bn');
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<PageQuery> }) {
   // GP-05: a call to action elsewhere on the site may name what the visitor wants and

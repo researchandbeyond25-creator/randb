@@ -1,6 +1,7 @@
+import { requirePermission } from '@/lib/access/guard';
+import { canReachLead } from '@/lib/access/session';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
 import {
   addNote,
   assignLead,
@@ -49,6 +50,9 @@ import { PRIORITIES, SELECTABLE_STAGES, stageOf } from '@/lib/crm/lifecycle';
 import { completeness, CRITERIA, score as scoreOf } from '@/lib/crm/scoring';
 import { defaultDueAt, TASK_CHANNELS, tasksFor, channelLabel } from '@/lib/crm/tasks';
 import { query } from '@/lib/db';
+import Communication from '@/components/admin/crm/Communication';
+import { getSettings } from '@/lib/data';
+import { publicContacts } from '@/lib/public-contacts';
 import { formatBytes, formatDate, formatDateTime, whatsappLink } from '@/lib/format';
 import { isLang, LANG_NAMES } from '@/lib/i18n';
 import { BUDGET_RANGES, CONTACT_METHODS, labelOf } from '@/lib/options';
@@ -78,15 +82,28 @@ export default async function LeadPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string; error?: string; stage?: string }>;
+  searchParams: Promise<{
+    saved?: string;
+    error?: string;
+    stage?: string;
+    // GP-07.3: carried back by `previewMessage` so the preview can be rendered server-side.
+    compose?: string;
+    template?: string;
+    lang?: string;
+    message?: string;
+  }>;
 }) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission('leads.view');
   const { id } = await params;
-  const { saved, error, stage: suggestedStage } = await searchParams;
+  const { saved, error, stage: suggestedStage, ...composeParams } = await searchParams;
   const leadId = Number(id) || 0;
 
   const lead = await leadById(leadId);
   if (!lead) notFound();
+  // Record-level reach, checked before anything about the lead is read into the page. A
+  // lead outside this administrator's scope answers 404, the same as one that does not
+  // exist, so the response does not confirm the record is there.
+  if (!(await canReachLead(admin, leadId))) notFound();
 
   const [files, attribution, activity, tasks, notifications, owners, interest, dueDefault] = await Promise.all([
     query<InquiryFile>('SELECT * FROM inquiry_files WHERE inquiry_id = $1 ORDER BY id', [leadId]),
@@ -104,6 +121,26 @@ export default async function LeadPage({
   const pending = tasks.filter((t) => t.status === 'pending');
   const done = tasks.filter((t) => t.status !== 'pending');
   const mailto = `mailto:${lead.email}?subject=${encodeURIComponent(`Your enquiry ${lead.ref_code}`)}`;
+
+  // GP-07.3 — the send target and the business identity the template signs off with. The
+  // name comes from the approved CMS settings, the same source the public policies use, so
+  // a customer never receives a name the site does not show.
+  const contacts = publicContacts(await getSettings());
+  const composeLang = composeParams.lang === 'bn' ? 'bn' : 'en';
+  const compose =
+    composeParams.compose === '1' && composeParams.template
+      ? { templateKey: composeParams.template, lang: composeLang, message: composeParams.message ?? '' }
+      : undefined;
+  const sendTarget = {
+    inquiryId: lead.id,
+    refCode: lead.ref_code,
+    name: lead.name,
+    email: lead.email,
+    serviceTitle: lead.service_title || lead.interest_title || '',
+    lang: isLang(lead.lang) ? lead.lang : 'en',
+  };
+  const businessName =
+    (composeLang === 'bn' ? contacts.company_name_bn : contacts.company_name_en) || contacts.company_name_en || '';
 
   return (
     <>
@@ -582,6 +619,14 @@ export default async function LeadPage({
             )}
           </Panel>
 
+          {/* --- communication ---------------------------------------------- */}
+          <Communication
+            identity={admin}
+            target={sendTarget}
+            businessName={businessName}
+            compose={compose}
+          />
+
           {/* --- timeline --------------------------------------------------- */}
           <Panel className="overflow-hidden">
             <PanelHeader
@@ -664,8 +709,9 @@ export default async function LeadPage({
               </button>
             </form>
             <p className="text-subtle mt-2.5 text-[0.8rem]">
-              Assignment says who is working the lead. It is not a permission: every signed-in administrator can still
-              open and edit every lead. Per-person access control arrives with the user and permission work in GP-17.
+              Assignment says who is working the lead. It is not, by itself, a grant of wider authority. Since GP-07.4
+              each role carries a lead scope — their own leads, their own plus unassigned, or all of them — so who can
+              open this record is decided by that scope and enforced on the server, not by this field alone.
             </p>
           </Panel>
 

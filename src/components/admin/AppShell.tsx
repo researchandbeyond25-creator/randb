@@ -23,12 +23,17 @@ export default function AppShell({
   email,
   badges,
   showDev,
+  permissions,
+  roleName,
   logout,
   children,
 }: {
   email: string;
   badges: Record<string, number>;
   showDev: boolean;
+  /** Resolved on the server from the administrator's role. See Sidebar. */
+  permissions: string[];
+  roleName: string;
   logout: () => Promise<void>;
   children: React.ReactNode;
 }) {
@@ -53,6 +58,7 @@ export default function AppShell({
         collapsed={collapsed}
         badges={badges}
         showDev={showDev}
+        permissions={permissions}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
@@ -60,6 +66,7 @@ export default function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
           email={email}
+          roleName={roleName}
           collapsed={collapsed}
           onToggleCollapsed={toggleCollapsed}
           onOpenMobile={() => setMobileOpen(true)}

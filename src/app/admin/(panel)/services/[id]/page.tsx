@@ -1,6 +1,6 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
 import DeleteButton from '@/components/admin/DeleteButton';
 import { InlineMessage } from '@/components/admin/kit/feedback';
 import {
@@ -32,7 +32,7 @@ export default async function ServiceEditPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; saved?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const { id } = await params;
   const { error, saved } = await searchParams;
   const isNew = id === 'new';

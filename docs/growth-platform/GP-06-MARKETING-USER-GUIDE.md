@@ -137,3 +137,18 @@ design. If you need to trace one specific lead, use the lead's own page in the C
   the measurement records; it does not delete their inquiry, and it cannot delete anything a
   third party might hold. If someone asks for their data to be deleted, that is a separate
   request handled by hand through the CRM.
+
+
+---
+
+## Where the GP-07 reports fit
+
+`/admin/reports` answers the same kinds of question over an **explicit date range** with the
+previous window of equal length beside it, where the marketing pages here use rolling periods
+(7 / 30 / 90 days). The figures are computed by the same functions, so they do not disagree;
+the definitions stay in `GP-06-MARKETING-ANALYTICS-METRIC-DICTIONARY.md` §10 and
+`GP-07-BUSINESS-INTELLIGENCE-SPEC.md`.
+
+Use the marketing pages for "how is it going right now", and the reports for "how did this
+month compare with last month". **Neither shows spend, ROAS or revenue** — no financial data is
+recorded anywhere in this system.

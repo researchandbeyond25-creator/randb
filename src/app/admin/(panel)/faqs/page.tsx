@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import Flash from '@/components/admin/Flash';
 import FaqsTable, { type FaqRow } from '@/components/admin/tables/FaqsTable';
 import { LinkButton, PageHeader } from '@/components/admin/kit/surfaces';
@@ -19,7 +19,7 @@ export default async function FaqsPage({
 }: {
   searchParams: Promise<{ saved?: string; deleted?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const flash = await searchParams;
   const faqs = await query<Faq>('SELECT * FROM faqs ORDER BY sort_order, id');
 

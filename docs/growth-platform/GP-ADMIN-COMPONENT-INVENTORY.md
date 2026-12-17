@@ -192,3 +192,20 @@ need a schema change.
 
 No functionality was removed with them; every capability they provided has a
 replacement above.
+
+---
+
+## 12. Added in GP-07
+
+| Component | File | Notes |
+| --- | --- | --- |
+| `RangeBar` | `src/components/admin/kit/RangeBar.tsx` | Date-range control for the report screens. Server component driven by `from`/`to` search params; presets plus explicit dates; the range is clamped to 400 days and interpreted on Asia/Dhaka boundaries. |
+| `ReportTable` | `src/components/admin/kit/ReportTable.tsx` | Typed table for report rows: `ReportColumn<T> = {key, header, align?, customer?, cell}`. `customer: true` marks a column that would carry personal data; the report screens do not use it, which is why no report shows a name or an address. Carries its own caption, empty state and footer. |
+| `Communication` | `src/components/admin/crm/Communication.tsx` | The compose → preview → send panel on a lead, plus that lead's communication history. Wrapped in a plain `<div id="communication">` because `Panel` takes no `id`. |
+
+`MetricCard` was **not** replaced. GP-07 reuses it with its existing `compare` and
+`unavailableReason` props — `unavailableReason` is what renders the em dash and its explanation
+when a denominator is zero, so the honesty rule is enforced by the component, not by each page.
+
+No new design system, no new token set and no new table primitive were introduced. Every GP-07
+screen is built from the components above this section.

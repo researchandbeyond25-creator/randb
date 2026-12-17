@@ -18,12 +18,15 @@ import { useDarkTheme } from './preferences';
  */
 export default function TopBar({
   email,
+  roleName,
   collapsed,
   onToggleCollapsed,
   onOpenMobile,
   logout,
 }: {
   email: string;
+  /** GP-07.4: shown in the account menu so an administrator can see their own authority. */
+  roleName: string;
   collapsed: boolean;
   onToggleCollapsed: () => void;
   onOpenMobile: () => void;
@@ -95,7 +98,7 @@ export default function TopBar({
       </a>
 
       <ThemeButton />
-      <AccountMenu email={email} logout={logout} />
+      <AccountMenu email={email} roleName={roleName} logout={logout} />
     </header>
   );
 }
@@ -117,7 +120,7 @@ function ThemeButton() {
   );
 }
 
-function AccountMenu({ email, logout }: { email: string; logout: () => Promise<void> }) {
+function AccountMenu({ email, roleName, logout }: { email: string; roleName: string; logout: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const initial = email.trim().charAt(0).toUpperCase() || 'A';
@@ -157,6 +160,7 @@ function AccountMenu({ email, logout }: { email: string; logout: () => Promise<v
           <div className="border-line border-b px-3 py-2.5">
             <p className="text-heading text-[0.84rem] font-semibold">Signed in</p>
             <p className="text-muted mt-0.5 truncate text-[0.8rem]">{email}</p>
+            <p className="text-subtle mt-0.5 truncate text-[0.75rem]">{roleName}</p>
           </div>
           <a
             href="/"

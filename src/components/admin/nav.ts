@@ -20,6 +20,19 @@ export type NavItem = {
   label: string;
   href?: string;
   status: NavStatus;
+  /**
+   * GP-07.4. The permission this destination needs. An item whose permission the current
+   * administrator does not hold is not rendered.
+   *
+   * **This is presentation, not protection.** Every route listed here also calls
+   * `requirePermission()` for the same key, and the route tests request these paths
+   * directly with sessions that were never shown the link. Hiding a link has never
+   * stopped anybody from typing a URL.
+   *
+   * An item with no permission is visible to any signed-in administrator; those are the
+   * destinations that need only a valid session.
+   */
+  permission?: string;
   /** Matches the exact path only; otherwise the path and its descendants. */
   exact?: boolean;
   /** Which GP batch delivers this, shown on planned items. */
@@ -41,7 +54,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Workspace',
     icon: 'grid',
     items: [
-      { label: 'Overview', href: '/admin', status: 'ready', exact: true },
+      { label: 'Overview', href: '/admin', status: 'ready', exact: true, permission: 'dashboard.view' },
       { label: 'Activity Center', status: 'planned', batch: 'GP-10' },
     ],
   },
@@ -50,12 +63,12 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Website Management',
     icon: 'layout',
     items: [
-      { label: 'Page Builder', href: '/admin/pages/home', status: 'ready' },
-      { label: 'Hero', href: '/admin/pages/hero', status: 'ready' },
-      { label: 'Navigation', href: '/admin/pages/navigation', status: 'ready' },
-      { label: 'CTA Manager', href: '/admin/ctas', status: 'ready' },
-      { label: 'Closing call to action', href: '/admin/pages/final-cta', status: 'ready' },
-      { label: 'Footer', href: '/admin/pages/footer', status: 'ready' },
+      { label: 'Page Builder', href: '/admin/pages/home', status: 'ready', permission: 'content.edit' },
+      { label: 'Hero', href: '/admin/pages/hero', status: 'ready', permission: 'content.edit' },
+      { label: 'Navigation', href: '/admin/pages/navigation', status: 'ready', permission: 'content.edit' },
+      { label: 'CTA Manager', href: '/admin/ctas', status: 'ready', permission: 'content.edit' },
+      { label: 'Closing call to action', href: '/admin/pages/final-cta', status: 'ready', permission: 'content.edit' },
+      { label: 'Footer', href: '/admin/pages/footer', status: 'ready', permission: 'content.edit' },
     ],
   },
   {
@@ -63,10 +76,10 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Business Management',
     icon: 'briefcase',
     items: [
-      { label: 'Services', href: '/admin/services', status: 'ready' },
-      { label: 'Products', href: '/admin/content/products', status: 'ready' },
-      { label: 'Projects', href: '/admin/content/projects', status: 'ready' },
-      { label: 'Case Studies', href: '/admin/content/case-studies', status: 'ready' },
+      { label: 'Services', href: '/admin/services', status: 'ready', permission: 'content.edit' },
+      { label: 'Products', href: '/admin/content/products', status: 'ready', permission: 'content.edit' },
+      { label: 'Projects', href: '/admin/content/projects', status: 'ready', permission: 'content.edit' },
+      { label: 'Case Studies', href: '/admin/content/case-studies', status: 'ready', permission: 'content.edit' },
     ],
   },
   {
@@ -74,12 +87,12 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Brand and Expertise',
     icon: 'star',
     items: [
-      { label: 'Industries', href: '/admin/content/industries', status: 'ready' },
-      { label: 'Technologies', href: '/admin/content/technology', status: 'ready' },
-      { label: 'Why Research & Beyond', href: '/admin/content/why-us', status: 'ready' },
-      { label: 'Capabilities', href: '/admin/content/capabilities', status: 'ready' },
-      { label: 'Team', href: '/admin/content/team', status: 'ready' },
-      { label: 'Testimonials', href: '/admin/testimonials', status: 'ready' },
+      { label: 'Industries', href: '/admin/content/industries', status: 'ready', permission: 'content.edit' },
+      { label: 'Technologies', href: '/admin/content/technology', status: 'ready', permission: 'content.edit' },
+      { label: 'Why Research & Beyond', href: '/admin/content/why-us', status: 'ready', permission: 'content.edit' },
+      { label: 'Capabilities', href: '/admin/content/capabilities', status: 'ready', permission: 'content.edit' },
+      { label: 'Team', href: '/admin/content/team', status: 'ready', permission: 'content.edit' },
+      { label: 'Testimonials', href: '/admin/testimonials', status: 'ready', permission: 'content.edit' },
     ],
   },
   {
@@ -87,10 +100,10 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Content Management',
     icon: 'file',
     items: [
-      { label: 'Media Library', href: '/admin/media', status: 'ready' },
-      { label: 'Announcements', href: '/admin/content/announcements', status: 'ready' },
+      { label: 'Media Library', href: '/admin/media', status: 'ready', permission: 'media.view' },
+      { label: 'Announcements', href: '/admin/content/announcements', status: 'ready', permission: 'content.edit' },
       { label: 'Knowledge and Insights', status: 'planned', batch: 'GP-18' },
-      { label: 'FAQ', href: '/admin/faqs', status: 'ready' },
+      { label: 'FAQ', href: '/admin/faqs', status: 'ready', permission: 'content.edit' },
     ],
   },
   {
@@ -101,10 +114,10 @@ export const NAV_GROUPS: NavGroup[] = [
       // GP-05 replaced "Project requests" with the CRM. /admin/inquiries forwards to
       // /admin/leads so an old link or bookmark still lands somewhere correct, and there
       // is only ever one pipeline to work.
-      { label: 'Leads', href: '/admin/leads', status: 'ready', exact: true, badge: 'newLeads' },
-      { label: 'Pipeline', href: '/admin/leads/pipeline', status: 'ready' },
-      { label: 'Qualification', href: '/admin/leads/qualification', status: 'ready' },
-      { label: 'Follow-ups', href: '/admin/leads/follow-ups', status: 'ready', badge: 'dueFollowUps' },
+      { label: 'Leads', href: '/admin/leads', status: 'ready', exact: true, badge: 'newLeads', permission: 'leads.view' },
+      { label: 'Pipeline', href: '/admin/leads/pipeline', status: 'ready', permission: 'leads.view' },
+      { label: 'Qualification', href: '/admin/leads/qualification', status: 'ready', permission: 'leads.qualify' },
+      { label: 'Follow-ups', href: '/admin/leads/follow-ups', status: 'ready', badge: 'dueFollowUps', permission: 'leads.view' },
     ],
   },
   {
@@ -115,19 +128,53 @@ export const NAV_GROUPS: NavGroup[] = [
       // Every entry here is a route that exists. Campaign reporting stops where the data
       // does: lead and session counts per campaign, and no spend, clicks or return on ad
       // spend, because this system has no authorized source for those.
-      { label: 'Marketing Overview', href: '/admin/marketing', status: 'ready', exact: true },
-      { label: 'Acquisition', href: '/admin/marketing/acquisition', status: 'ready' },
-      { label: 'Campaign Performance', href: '/admin/marketing/campaigns', status: 'ready' },
-      { label: 'Landing Pages', href: '/admin/marketing/landing-pages', status: 'ready' },
-      { label: 'Conversion Funnel', href: '/admin/marketing/funnel', status: 'ready' },
-      { label: 'Lead Attribution', href: '/admin/marketing/attribution', status: 'ready' },
-      { label: 'Campaign Link Generator', href: '/admin/marketing/links', status: 'ready' },
-      { label: 'Tracking Diagnostics', href: '/admin/marketing/diagnostics', status: 'ready' },
-      { label: 'Tracking Integrations', href: '/admin/marketing/integrations', status: 'ready' },
+      { label: 'Marketing Overview', href: '/admin/marketing', status: 'ready', exact: true, permission: 'marketing.view' },
+      { label: 'Acquisition', href: '/admin/marketing/acquisition', status: 'ready', permission: 'marketing.view' },
+      { label: 'Campaign Performance', href: '/admin/marketing/campaigns', status: 'ready', permission: 'marketing.view' },
+      { label: 'Landing Pages', href: '/admin/marketing/landing-pages', status: 'ready', permission: 'marketing.view' },
+      { label: 'Conversion Funnel', href: '/admin/marketing/funnel', status: 'ready', permission: 'marketing.view' },
+      { label: 'Lead Attribution', href: '/admin/marketing/attribution', status: 'ready', permission: 'marketing.view' },
+      { label: 'Campaign Link Generator', href: '/admin/marketing/links', status: 'ready', permission: 'marketing.links' },
+      { label: 'Tracking Diagnostics', href: '/admin/marketing/diagnostics', status: 'ready', permission: 'marketing.view' },
+      { label: 'Tracking Integrations', href: '/admin/marketing/integrations', status: 'ready', permission: 'marketing.integrations' },
       // GP-06.1. Consent comes before anything it gates in the code; in the menu it sits
       // last because it is configured once, not read daily.
-      { label: 'Consent and Privacy', href: '/admin/marketing/consent', status: 'ready' },
-      { label: 'SEO', status: 'planned', batch: 'GP-15' },
+      { label: 'Consent and Privacy', href: '/admin/marketing/consent', status: 'ready', permission: 'consent.view' },
+    ],
+  },
+  {
+    id: 'intelligence',
+    label: 'Business Intelligence',
+    icon: 'chart',
+    items: [
+      { label: 'Reports', href: '/admin/reports', status: 'ready', exact: true, permission: 'reports.view' },
+      { label: 'Lead Performance', href: '/admin/reports/leads', status: 'ready', permission: 'reports.view' },
+      { label: 'Acquisition and Demand', href: '/admin/reports/acquisition', status: 'ready', permission: 'reports.view' },
+      { label: 'Team Workload', href: '/admin/reports/team', status: 'ready', permission: 'reports.view' },
+      { label: 'Operations Health', href: '/admin/reports/operations', status: 'ready', permission: 'reports.view' },
+    ],
+  },
+  {
+    id: 'seo',
+    label: 'Search Visibility',
+    icon: 'layout',
+    items: [
+      { label: 'SEO Overview', href: '/admin/seo', status: 'ready', exact: true, permission: 'seo.view' },
+      { label: 'Site Defaults', href: '/admin/seo/defaults', status: 'ready', permission: 'seo.edit' },
+      { label: 'Pages', href: '/admin/seo/pages', status: 'ready', permission: 'seo.edit' },
+      { label: 'Redirects', href: '/admin/seo/redirects', status: 'ready', permission: 'seo.redirects' },
+      { label: 'Diagnostics', href: '/admin/seo/diagnostics', status: 'ready', permission: 'seo.view' },
+    ],
+  },
+  {
+    id: 'communication',
+    label: 'Communication',
+    icon: 'file',
+    items: [
+      { label: 'Communication Center', href: '/admin/communication', status: 'ready', exact: true, permission: 'comms.view' },
+      { label: 'Email Templates', href: '/admin/communication/templates', status: 'ready', permission: 'comms.templates' },
+      { label: 'Delivery Diagnostics', href: '/admin/communication/diagnostics', status: 'ready', permission: 'comms.view' },
+      { label: 'Notifications', href: '/admin/notifications', status: 'ready', permission: 'notifications.view' },
     ],
   },
   {
@@ -135,10 +182,11 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Administration',
     icon: 'shield',
     items: [
-      { label: 'Business Settings', href: '/admin/settings', status: 'ready' },
-      { label: 'Users and Permissions', status: 'planned', batch: 'GP-17' },
-      { label: 'Security', status: 'planned', batch: 'GP-17' },
-      { label: 'Audit Logs', status: 'planned', batch: 'GP-17' },
+      { label: 'Business Settings', href: '/admin/settings', status: 'ready', permission: 'settings.view' },
+      { label: 'Administrators', href: '/admin/access/users', status: 'ready', permission: 'admins.view' },
+      { label: 'Roles and Permissions', href: '/admin/access/roles', status: 'ready', permission: 'roles.view' },
+      { label: 'Security Diagnostics', href: '/admin/security', status: 'ready', exact: true, permission: 'security.view' },
+      { label: 'Audit Log', href: '/admin/security/audit', status: 'ready', permission: 'audit.view' },
     ],
   },
 ];

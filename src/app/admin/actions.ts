@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { requireAdmin, startSession } from '@/lib/auth';
+import { startSession } from '@/lib/auth';
+import { assertPermission, requireIdentity } from '@/lib/access/guard';
 import { query, queryOne } from '@/lib/db';
 import { hashPassword, verifyPassword } from '@/lib/password';
 import { SETTING_FIELDS } from '@/lib/settings';
@@ -37,7 +38,7 @@ const idOf = (form: FormData) => Number(form.get('id')) || 0;
  */
 
 export async function deleteInquiry(form: FormData) {
-  await requireAdmin();
+  await assertPermission('leads.delete');
   const id = idOf(form);
   const files = await query<{ stored_name: string }>('SELECT stored_name FROM inquiry_files WHERE inquiry_id = $1', [id]);
   await query('DELETE FROM inquiries WHERE id = $1', [id]);
@@ -53,7 +54,7 @@ export async function deleteInquiry(form: FormData) {
 
 // ---------------- Services ----------------
 export async function saveService(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const id = idOf(form);
   const back = id ? `/admin/services/${id}` : '/admin/services/new';
   const parsed = serviceSchema.safeParse(formToObject(form));
@@ -85,7 +86,7 @@ export async function saveService(form: FormData) {
 }
 
 export async function deleteService(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   await query('DELETE FROM services WHERE id = $1', [idOf(form)]);
   revalidatePath('/');
   revalidatePath('/en');
@@ -94,7 +95,7 @@ export async function deleteService(form: FormData) {
 
 // ---------------- Testimonials ----------------
 export async function saveTestimonial(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const id = idOf(form);
   const back = id ? `/admin/testimonials/${id}` : '/admin/testimonials/new';
   const parsed = testimonialSchema.safeParse(formToObject(form));
@@ -121,7 +122,7 @@ export async function saveTestimonial(form: FormData) {
 }
 
 export async function deleteTestimonial(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   await query('DELETE FROM testimonials WHERE id = $1', [idOf(form)]);
   revalidatePath('/');
   revalidatePath('/en');
@@ -130,7 +131,7 @@ export async function deleteTestimonial(form: FormData) {
 
 // ---------------- FAQs ----------------
 export async function saveFaq(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   const id = idOf(form);
   const back = id ? `/admin/faqs/${id}` : '/admin/faqs/new';
   const parsed = faqSchema.safeParse(formToObject(form));
@@ -155,7 +156,7 @@ export async function saveFaq(form: FormData) {
 }
 
 export async function deleteFaq(form: FormData) {
-  await requireAdmin();
+  await assertPermission('content.edit');
   await query('DELETE FROM faqs WHERE id = $1', [idOf(form)]);
   revalidatePath('/');
   revalidatePath('/en');
@@ -164,7 +165,7 @@ export async function deleteFaq(form: FormData) {
 
 // ---------------- Settings ----------------
 export async function saveSettings(form: FormData) {
-  await requireAdmin();
+  await assertPermission('settings.edit');
   for (const field of SETTING_FIELDS) {
     const value = String(form.get(field.key) ?? '').trim().slice(0, 3000);
     await query(
@@ -178,8 +179,13 @@ export async function saveSettings(form: FormData) {
   redirect('/admin/settings?saved=1');
 }
 
+/**
+ * Changing your own password needs a valid session, not a permission: it is the one
+ * administrative action every account must always be able to perform on itself, including
+ * an account whose role grants nothing else.
+ */
 export async function changePassword(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireIdentity();
   const parsed = passwordChangeSchema.safeParse(formToObject(form));
   if (!parsed.success) redirect(`/admin/settings?pw_error=${errorParam(firstErrors(parsed.error))}#password`);
   const row = await queryOne<{ password_hash: string }>('SELECT password_hash FROM admins WHERE id = $1', [admin.id]);
@@ -192,6 +198,13 @@ export async function changePassword(form: FormData) {
     [passwordHash, admin.id, row.password_hash],
   );
   if (!updated) redirect('/admin/login');
-  await startSession(admin.id, passwordHash);
+  // The password hash changed, so every other cookie for this account is already invalid
+  // (the session version is derived from the hash). Bumping the epoch as well makes the
+  // revocation explicit rather than incidental, and keeps one mechanism in charge of it.
+  const bumped = await queryOne<{ session_epoch: number }>(
+    'UPDATE admins SET session_epoch = session_epoch + 1, password_set_at = now(), updated_at = now() WHERE id = $1 RETURNING session_epoch',
+    [admin.id],
+  );
+  await startSession(admin.id, passwordHash, bumped?.session_epoch ?? 0);
   redirect('/admin/settings?pw_saved=1#password');
 }

@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
 import { InlineMessage } from '@/components/admin/kit/feedback';
 import { Field, FormActions, FormGrid, FormSection, fieldProps } from '@/components/admin/kit/form';
@@ -39,7 +39,7 @@ type IntegrationRow = {
 };
 
 export default async function ConsentAdminPage({ searchParams }: { searchParams: Promise<Query> }) {
-  await requireAdmin();
+  await requirePermission('consent.view');
   const params = await searchParams;
 
   const [policy, settings, totals, integrations, versions] = await Promise.all([

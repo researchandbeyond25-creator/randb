@@ -170,3 +170,26 @@ All queries are server-side, parameterised, bounded by the selected period, and 
 acquisition rows, 30 landing rows, 25 diagnostic events, 100 saved links). There is no unbounded
 event query on any page. The indexes added by migration 0006 cover the time, name, session,
 campaign and landing-path access paths these pages use.
+
+---
+
+## 10. Relationship to the GP-07 reports
+
+GP-07.1 added five report screens under `/admin/reports`. They do **not** redefine anything in
+this dictionary — they reuse the same functions, so a figure that appears in both places is the
+same figure computed once:
+
+| Layer | Window | Where the definition lives |
+| --- | --- | --- |
+| Marketing pages (`/admin/marketing/*`) | relative periods (7 / 30 / 90 days) | this document |
+| Reports (`/admin/reports/*`) | an explicit date range plus the previous window of equal length, on Asia/Dhaka boundaries | `GP-07-BUSINESS-INTELLIGENCE-SPEC.md` |
+
+Shared implementations: `landingPerformance` and the acquisition grouping in
+`src/lib/analytics/metrics.ts`; `rate()` and the stage counts in `src/lib/crm/metrics.ts`; the
+published-interest SQL in `src/lib/crm/intents.ts`. The two layers differ only in how the window
+is chosen and in that the reports show a comparison column.
+
+**The one rule both layers share:** a zero denominator renders as an em dash with its reason,
+never as 0%. **Neither layer produces revenue, spend, ROAS, CAC or lifetime value** — the
+system records no financial data, and the acquisition report states that where a spend column
+would otherwise sit.

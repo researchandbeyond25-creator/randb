@@ -63,10 +63,12 @@ either wastes spend or breaks the funnel.
 
 | Gate | Why it blocks a campaign | Source |
 |---|---|---|
-| `TRUSTED_CLIENT_IP_HEADER` confirmed set in production | Unset, every visitor shares the bucket `inquiry:unknown`, so one bad actor locks out all real leads for 10 minutes | GP-01 S5 |
-| Inquiry rate limiting verified effective under real ingress | Per-process in-memory limits are not a control once traffic or instances scale | GP-01 S6 |
+| `TRUSTED_CLIENT_IP_HEADER` confirmed set in production | Unset, every visitor shares the bucket `inquiry:unknown`, so one bad actor locks out all real leads for 10 minutes. **GP-07.5 implemented explicit trusted-ingress configuration and the preflight checks it; the Hostinger proxy's actual header behaviour is still unverified, so this gate stays open** | GP-01 S5 |
+| Inquiry rate limiting verified effective under real ingress | Per-process in-memory limits are not a control once traffic or instances scale. **GP-07.5 replaced the per-process limiter with a PostgreSQL-backed one, verified across two independent clients locally; behaviour under real production ingress is still unverified** | GP-01 S6 |
 | SMTP notification verified end to end | Paying for leads nobody is notified about is not an acceptable operating state, even though inquiries are stored safely | GP-01 S8 |
-| Zod advisory resolved, or a verified effective mitigation demonstrated | Reachable from the unauthenticated public form; moved **out of** Batch 7 and into this gate | GP-01 S4 |
+| ~~Zod advisory resolved~~ | **Closed in GP-07.5** by upgrading to a patched version and re-running the affected validation tests; `npm audit --omit=dev` reports 0. Five development-only advisories remain **unresolved** and are listed in `GP-07-SECURITY-HARDENING.md` | GP-01 S4 |
+| Previously exposed credentials rotated and verified | Recorded by GP-07.5 as a **mandatory release blocker**, enforced in `scripts/cloud-preflight.mjs`. No credential was rotated in GP-07 | GP-01 S3 |
+| `COMMS_LIVE_SEND` decision made deliberately | Administrator-initiated email is inert until it is set to `true` alongside working SMTP. It was never set in GP-07, and no real customer message was sent | GP-07.3 |
 | S1 default admin confirmed absent (read-only) | Previously resolved per FINAL-03; needs reconfirmation only | GP-01 S1 |
 | S2 seed `ADMIN_*` cleared, S3 rotation confirmed | Owner-side credential hygiene | GP-01 S2, S3 |
 | Consent infrastructure live **before** any tracking tag | GP-13 cannot begin until GP-17 consent exists | GP-02 §8 |
@@ -75,7 +77,7 @@ either wastes spend or breaks the funnel.
 | Verified backup **restore** proved against production | The procedure now exists and is proved against the fully-migrated development database: `npm run db:verify-restore` creates its own throwaway cluster, so no privileged role is needed. What remains is running it on a **production** dump. An unverified backup is not a rollback plan for a database that now holds the website's content | GP-04, GP-04A |
 | `sharp` confirmed installed and loading on the production host | Image uploads fail without it, by design — they do not fall back to storing the original, because the original carries EXIF and GPS data. Verified by dependency resolution only, not on the host | GP-04A |
 | Migration `0004-lead-management` applied to production and verified | Until it is, the production panel has no CRM: no stage, no owner, no follow-up, and **no attribution row**, so campaign traffic arrives unmeasured. The verification queries are in `GP-05-PRODUCTION-MIGRATION-PLAN.md` §4 | GP-05 |
-| `EXPECTED_TABLES = 32` reconciled against the production schema | The restore check now expects the four GP-05 tables. Against a pre-`0004` dump it correctly reports a mismatch; against production it must be read, not overridden | GP-05 |
+| `EXPECTED_TABLES = 58` reconciled against the production schema | The constant has since moved 32 → 43 → 58 as GP-05, GP-06 and GP-07 added tables. Against a pre-`0004` dump it correctly reports a mismatch; against production it must be read, not overridden | GP-05 |
 | Notification delivery confirmed in production, per lead | GP-05 records what the mail server said for each lead, which makes the GP-01 S8 gate checkable rather than assumed — but only once SMTP is actually configured there. **`sent` means accepted by the mail server, never confirmed inbox delivery** | GP-05 |
 
 ---
@@ -286,21 +288,35 @@ pseudonymous id carries no personal data and is not called anonymous.
 platform event. Those are production activation steps, listed in
 GP-06-PRODUCTION-ACTIVATION-CHECKLIST.md with their owner, platform, deploy and review gates.
 
-### Batch 7 — Analytics, SEO, Communication & Security
+### Batch 7 — Analytics, SEO, Communication & Security · **COMPLETE (GP-07), awaiting approval**
 
-Scope: GP-14, GP-15, GP-16, GP-18 (if approved), GP-17 S4–S7.
-Includes the **zod 3 → 4 major migration** (S4) as its own reviewed change — never
-`npm audit fix --force`. Also HSTS, a `script-src` CSP (needs a nonce or hash for the inline
-theme boot script), shared rate-limit store, admin role model, account disable flag,
-audit log.
-DB changes: `message_log`, `audit_log`, `posts`, `post_tags`, SEO fields.
-**Exit:** dashboard reports leads and campaign performance per date range; every public URL
-has editable unique metadata; no silent mail failure; S4–S7 closed.
+Delivered: GP-14 (five date-ranged report screens), GP-15 (SEO workspace, structured data,
+redirect registry), GP-16 (communication centre, bilingual templates, notification centre —
+mock transport only), GP-17 identity/roles/permissions/audit and the S4–S7 security work.
+**GP-18 was not approved and was not built** — there is still no blog.
+Migrations: `0008`–`0012`, all additive. `message_log` became `lead_communications`,
+`audit_log` became `admin_audit_log`; `posts` and `post_tags` do not exist.
+The zod 3 → 4 migration was done as its own reviewed change, not with `npm audit fix --force`.
+**Exit, as met:** reports cover a selectable range with a comparable previous window and
+state every denominator; every public URL has editable metadata with a documented fallback;
+a failed send is recorded and visible, and nothing claims inbox delivery; S4, S6 and S7 are
+closed, and S5 is implemented but **unverified on the production host**.
+**Deliberately out of scope and still absent:** revenue, spend and ROAS figures; bulk email;
+scheduled follow-up sequences; WhatsApp or SMS dispatch; a blog; a landing-page builder.
+Documented in the ten `GP-07-*.md` documents.
 
 ### Batch 8 — Final Testing & Production Release
 
 Scope: full regression, accessibility and performance audit, security re-verification,
 production cutover.
+
+**GP-08.1 — final local release preparation: COMPLETE (2026-12-18).** The owner's approved
+dashboard visibility adjustment (`dashboard.company_metrics`), the authorized local GP-07
+checkpoint commit, the frozen release-candidate archive, and the five GP-08 production
+documents. It authorized nothing else: GP-08.2 preflight, GP-08.3 credential remediation,
+GP-08.4 rehearsal, GP-08.5 production migration, GP-08.6 deployment, GP-08.7 live verification
+and GP-08.8 campaign readiness are **each separately gated** and none is implied by GP-08.1.
+See GP-08-RELEASE-CANDIDATE-MANIFEST.md.
 Must also resolve **S9**: `npm test` fails as a harness error while `npm run test:vm` passes
 49/49. CI cannot depend on `npm test` until this is fixed or the vmThreads pool is made the
 default.

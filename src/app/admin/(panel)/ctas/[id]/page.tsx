@@ -1,5 +1,5 @@
+import { requirePermission } from '@/lib/access/guard';
 import { notFound } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/admin/Flash';
 import DeleteButton from '@/components/admin/DeleteButton';
 import DestinationPicker from '@/components/admin/kit/DestinationPicker';
@@ -28,7 +28,7 @@ export default async function CtaPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const { id: rawId } = await params;
   const flash = await searchParams;
   const isNew = rawId === 'new';

@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import Flash from '@/components/admin/Flash';
 import ServicesTable, { type ServiceRow } from '@/components/admin/tables/ServicesTable';
 import { LinkButton, PageHeader } from '@/components/admin/kit/surfaces';
@@ -21,7 +21,7 @@ export default async function ServicesPage({
 }: {
   searchParams: Promise<{ saved?: string; deleted?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const flash = await searchParams;
   const services = await query<Service>('SELECT * FROM services ORDER BY sort_order, id');
 

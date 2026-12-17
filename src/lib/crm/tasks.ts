@@ -1,5 +1,6 @@
 import { query, queryOne } from '../db';
 import { BUSINESS_TZ } from './leads';
+import type { MetricScope } from './metrics';
 
 /**
  * GP-05 — follow-up tasks.
@@ -130,13 +131,23 @@ const VIEW_SQL: Record<TaskView, string> = {
 
 export async function listTasks(
   view: TaskView,
-  opts: { ownerId?: number | null; mineOnly?: boolean; limit?: number } = {},
+  opts: { ownerId?: number | null; mineOnly?: boolean; limit?: number; scope?: MetricScope } = {},
 ): Promise<TaskWithLead[]> {
   const where = [VIEW_SQL[view]];
   const values: unknown[] = [];
   if (opts.mineOnly && opts.ownerId) {
     values.push(opts.ownerId);
     where.push(`t.assigned_to = $${values.length}`);
+  }
+  // GP-08.1 — a follow-up carries its lead's reference, the customer's name and its stage,
+  // so the list is filtered by the same record scope that decides which leads the viewer
+  // may open. Without a scope the caller gets every follow-up, which is correct only for
+  // a viewer whose scope is already every lead.
+  if (opts.scope && !opts.scope.companyWide) {
+    const offset = values.length;
+    const shifted = opts.scope.sql.replace(/\$(\d+)/g, (_, n) => `$${Number(n) + offset}`);
+    where.push(shifted);
+    values.push(...opts.scope.values);
   }
   const order = view === 'completed' || view === 'cancelled' ? 't.due_at DESC, t.id DESC' : 't.due_at ASC, t.id ASC';
   return query<TaskWithLead>(
@@ -153,7 +164,16 @@ export async function listTasks(
 
 export type TaskCounts = Record<TaskView, number> & { mine_today: number; mine_overdue: number };
 
-export async function taskCounts(ownerId?: number | null): Promise<TaskCounts> {
+export async function taskCounts(ownerId?: number | null, scope?: MetricScope): Promise<TaskCounts> {
+  // The counts are taken over the same set of follow-ups the viewer may see. `mine_*` is a
+  // narrower, per-person figure and is unaffected by scope: it is already one person's own.
+  const values: unknown[] = [ownerId ?? 0];
+  let visible = 'TRUE';
+  if (scope && !scope.companyWide) {
+    const offset = values.length;
+    visible = scope.sql.replace(/\$(\d+)/g, (_, n) => `$${Number(n) + offset}`);
+    values.push(...scope.values);
+  }
   const row = await queryOne<TaskCounts>(
     `SELECT
        COUNT(*) FILTER (WHERE ${VIEW_SQL.today})::int     AS today,
@@ -163,8 +183,10 @@ export async function taskCounts(ownerId?: number | null): Promise<TaskCounts> {
        COUNT(*) FILTER (WHERE ${VIEW_SQL.cancelled})::int AS cancelled,
        COUNT(*) FILTER (WHERE ${VIEW_SQL.today} AND t.assigned_to = $1)::int   AS mine_today,
        COUNT(*) FILTER (WHERE ${VIEW_SQL.overdue} AND t.assigned_to = $1)::int AS mine_overdue
-     FROM lead_tasks t`,
-    [ownerId ?? 0],
+     FROM lead_tasks t
+     JOIN inquiries i ON i.id = t.inquiry_id
+     WHERE ${visible}`,
+    values,
   );
   return (
     row ?? { today: 0, overdue: 0, upcoming: 0, completed: 0, cancelled: 0, mine_today: 0, mine_overdue: 0 }

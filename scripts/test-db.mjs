@@ -144,6 +144,12 @@ export async function createIsolatedSchema({ runId = newRunId(), seed = true, ad
   node('migrate.mjs');
   say(`✔ baseline and migrations applied into ${schema}`);
 
+  // GP-07.4: the authorization registry. Without it no permission exists, so every admin
+  // route would deny every request and an isolated run would be testing an installation
+  // nobody could use. Runs before the admin account so the owner role is there to assign.
+  node('sync-access.mjs');
+  say('✔ authorization registry synchronised');
+
   if (seed) {
     node('seed.mjs');
     say('✔ seed content written');

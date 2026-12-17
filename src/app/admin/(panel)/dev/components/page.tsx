@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import { PageHeader } from '@/components/admin/kit/surfaces';
 import ComponentGallery from './ComponentGallery';
 
@@ -10,7 +10,7 @@ import ComponentGallery from './ComponentGallery';
  * this page returns notFound() in production.
  */
 export default async function ComponentLibraryPage() {
-  await requireAdmin();
+  await requirePermission('settings.view');
 
   return (
     <>

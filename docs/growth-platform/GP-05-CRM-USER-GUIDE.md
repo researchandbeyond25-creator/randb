@@ -266,6 +266,38 @@ So you are not waiting for them:
 * No advertising platform connection — no Meta, no Google, no pixel, no tag.
 * No visitor or anonymous traffic tracking.
 * No quotation document generation, invoicing, payments or accounting.
-* No per-person access restrictions — every administrator sees everything.
+* ~~No per-person access restrictions~~ — **changed by GP-07.4.** What an administrator sees
+  and can do now depends on their role, and a CRM Operator sees only the leads assigned to them
+  plus unassigned ones. See `GP-07-IDENTITY-ROLES-AND-PERMISSIONS.md`.
 * No AI or predictive lead scoring.
 * Customer file uploads remain switched off.
+
+
+---
+
+## Replying to a lead (GP-07.3)
+
+The lead page now carries a communication panel, below the details and above the timeline.
+
+1. Choose a template and a language. Templates are managed at
+   `/admin/communication/templates`; each is plain text with a fixed set of placeholders.
+2. **Preview** renders the message with this lead's values filled in. Nothing is sent.
+3. **Send** dispatches it and writes a row in that lead's communication history, plus an
+   activity on the timeline.
+
+What the history tells you, and what it does not:
+
+* `sent` means **our mail server accepted the message**. It is not a delivery confirmation.
+  There is no "delivered" state anywhere in this system, because nothing can observe one.
+* `failed` records what the mail server said, so a failure is visible rather than silent.
+* `mock` means nothing left this machine. Until `COMMS_LIVE_SEND` is `true` and SMTP works,
+  every send is a mock send and the panel says so on the button.
+* A WhatsApp or phone link is logged as an **opened link**, never as a message. Clicking it
+  opens the app on your side; it does not send anything.
+
+Sending is limited to 20 messages an hour per administrator, and sending the same template to
+the same lead twice in the same language is refused rather than duplicated.
+
+Lead assignment also raises a notification for the person assigned, visible at
+`/admin/notifications`. Nothing in this system runs on a timer, so there are still no
+scheduled follow-up reminders.

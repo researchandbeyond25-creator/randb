@@ -1,6 +1,6 @@
+import { requirePermission } from '@/lib/access/guard';
 import { notFound } from 'next/navigation';
 import RootLayout from '@/components/RootLayout';
-import { requireAdmin } from '@/lib/auth';
 import type { Lang } from '@/lib/i18n';
 
 export const metadata = {
@@ -18,12 +18,13 @@ export const dynamic = 'force-dynamic';
  * root is always English, and a Bangla preview inside it would mis-declare the document
  * language and change how a screen reader pronounces every word on the page.
  *
- * `requireAdmin` runs here, so every route beneath it is behind the session. There is
- * no token, no shareable preview link and no unauthenticated path to a draft: an
- * anonymous request is redirected to the login screen exactly as the panel is.
+ * The content-view guard runs here, so every route beneath it is behind a session that
+ * may read drafts. There is no token, no shareable preview link and no unauthenticated
+ * path to a draft: an anonymous request is redirected to the login screen exactly as the
+ * panel is, and a signed-in account without `content.view` is refused.
  */
 export default async function PreviewLayout(props: LayoutProps<'/preview/[lang]'>) {
-  await requireAdmin();
+  await requirePermission('content.view');
   const { lang } = await props.params;
   if (lang !== 'bn' && lang !== 'en') notFound();
 

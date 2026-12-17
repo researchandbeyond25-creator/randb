@@ -1,5 +1,5 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
-import { requireAdmin } from '@/lib/auth';
 import { moveOnBoard } from '@/app/admin/crm-actions';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
 import { PriorityPill, ScoreBadge } from '@/components/admin/crm/pills';
@@ -32,10 +32,10 @@ import { formatDate } from '@/lib/format';
 type Query = { owner?: string; q?: string; saved?: string; error?: string };
 
 export default async function PipelinePage({ searchParams }: { searchParams: Promise<Query> }) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission('leads.view');
   const params = await searchParams;
 
-  const filters: LeadFilters = { owner: params.owner, q: params.q };
+  const filters: LeadFilters = { viewer: admin, owner: params.owner, q: params.q };
   const [columns, owners] = await Promise.all([boardColumns(filters), assignableAdmins()]);
 
   const linkFor = (owner: string) => {

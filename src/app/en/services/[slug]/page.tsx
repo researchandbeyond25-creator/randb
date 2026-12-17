@@ -4,6 +4,7 @@ import PageShell, { cmsMetadata } from '@/components/site/public/PageShell';
 import { ServiceDetail } from '@/components/site/public/Details';
 import { getPublishedService } from '@/lib/cms/resolve';
 import { campaignQuery, type PageQuery } from '@/lib/campaign';
+import { ServiceStructuredData, detailTrail } from '@/components/site/StructuredData';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +39,16 @@ export default async function Page({
   return (
     <PageShell lang={LANG}>
       <ServiceDetail campaign={campaign} lang={LANG} service={service} />
+      {/* GP-07.2 — Service and BreadcrumbList for this page. No offer, price or
+          rating: the "from" figure is a starting point for a quotation. */}
+      <ServiceStructuredData
+        lang={LANG}
+        name={service.title}
+        description={service.summary || undefined}
+        path={`/services/${slug}`}
+        imagePath={service.cover?.url.startsWith('/') ? service.cover.url : null}
+        trail={detailTrail(LANG, 'services', service.title, slug)}
+      />
     </PageShell>
   );
 }

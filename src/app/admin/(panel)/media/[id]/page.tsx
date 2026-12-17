@@ -1,6 +1,6 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/admin/Flash';
 import DeleteButton from '@/components/admin/DeleteButton';
 import { PageHeader, Panel, PanelHeader } from '@/components/admin/kit/surfaces';
@@ -57,7 +57,7 @@ export default async function MediaDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission('media.view');
   const { id: rawId } = await params;
   const flash = await searchParams;
   const id = Number(rawId);

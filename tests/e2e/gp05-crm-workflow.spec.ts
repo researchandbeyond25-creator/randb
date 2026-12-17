@@ -166,9 +166,13 @@ test('the owner can work a lead from new to converted, and the history records i
     await page.selectOption('#assigned_to', firstOwner!.value);
     await submitAndWait(page, 'Save owner');
     await expect(page.getByText(/^Assigned to /).first()).toBeVisible();
-    // Assignment is a working arrangement, and the screen says so rather than implying
-    // a privacy boundary the application does not enforce.
-    await expect(page.getByText(/not a permission/).first()).toBeVisible();
+    // GP-05 asserted the old sentence, "assignment is not a permission", which was true
+    // while every administrator saw everything. GP-07.4 made assignment part of a real
+    // record-level boundary and rewrote the note accordingly, so the assertion follows the
+    // screen's current, true statement: assignment alone grants no wider authority, and
+    // reach is decided by the role's lead scope on the server.
+    await expect(page.getByText(/not, by itself, a grant of wider authority/).first()).toBeVisible();
+    await expect(page.getByText(/enforced on the server/).first()).toBeVisible();
 
     // --- priority -------------------------------------------------------------
     await page.selectOption('#priority', 'high');

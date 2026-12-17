@@ -50,6 +50,22 @@ let sessionCookies: Cookie[] = [];
 test.beforeAll(async ({ browser, baseURL }) => {
   if (!EMAIL || !PASSWORD) return;
   sessionCookies = await adminCookies(browser, baseURL);
+
+  // Compile every screen once, here, so the measurement below pays for contrast and not for
+  // the dev server's first-hit compilation. Sixteen cold screens inside one 30 s test is a
+  // race the test loses on a cold server, reported as a test timeout; warming is the fix
+  // rather than a larger budget, which would only hide a real slowdown later.
+  test.setTimeout(240_000);
+  const warm = await browser.newContext({ baseURL });
+  try {
+    await warm.addCookies(sessionCookies);
+    const page = await warm.newPage();
+    for (const url of INCLUDE_DEV ? [...SCREENS, '/admin/dev/section-manager', '/admin/dev/components'] : SCREENS) {
+      await page.goto(url, { waitUntil: 'load' });
+    }
+  } finally {
+    await warm.close();
+  }
 });
 
 async function signedIn(

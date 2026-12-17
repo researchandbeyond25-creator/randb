@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import { ProvenancePill } from '@/components/admin/crm/pills';
 import { FilterBar } from '@/components/admin/kit/controls';
 import { EmptyState, InlineMessage } from '@/components/admin/kit/feedback';
@@ -7,6 +7,7 @@ import { LinkButton, PageHeader, Panel, PanelHeader } from '@/components/admin/k
 import { PROVENANCE_MEANING, SOURCE_LABELS, type LeadSource, type Provenance } from '@/lib/crm/attribution';
 import { interestKindLabel } from '@/lib/crm/intents';
 import {
+  COMPANY_WIDE_METRICS,
   attributionCoverage,
   interestDemand,
   isPeriod,
@@ -38,15 +39,16 @@ import {
 type Query = { period?: string };
 
 export default async function AttributionPage({ searchParams }: { searchParams: Promise<Query> }) {
-  await requireAdmin();
+  await requirePermission('marketing.view');
   const params = await searchParams;
   const period: PeriodValue = isPeriod(params.period) ? params.period : '30d';
   const label = periodOf(period).label.toLowerCase();
 
   const [coverage, sources, interests] = await Promise.all([
-    attributionCoverage(),
-    sourceDistribution(period),
-    interestDemand(period),
+    // Company-wide under `marketing.view`, for the reason given in campaigns/page.tsx.
+    attributionCoverage(COMPANY_WIDE_METRICS),
+    sourceDistribution(period, COMPANY_WIDE_METRICS),
+    interestDemand(period, COMPANY_WIDE_METRICS),
   ]);
 
   const sourceTotal = sources.reduce((sum, row) => sum + row.n, 0);

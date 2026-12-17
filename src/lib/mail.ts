@@ -48,8 +48,16 @@ export async function sendMail(mail: MailInput): Promise<void> {
   });
 }
 
-const esc = (s: string) =>
+/**
+ * HTML escaping for an email body.
+ *
+ * Exported since GP-07.3 so the template renderer uses this one rather than writing a
+ * second escape with a different idea of which characters matter.
+ */
+export const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const esc = escapeHtml;
 
 const shell = (body: string) => `<!doctype html><html><body style="margin:0;background:#eef1f8;padding:24px;font-family:'Hind Siliguri',Arial,sans-serif;color:#10193a">
 <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #dce2ef">

@@ -10,13 +10,15 @@ import { queryOne, transaction } from '@/lib/db';
 import { recordActivity } from '@/lib/crm/activity';
 import { captureAttribution, sourceDetailFor, sourceFor } from '@/lib/crm/attribution';
 import { failureCategory, recordNotification, resolveInterest } from '@/lib/crm/capture';
+import { notify } from '@/lib/comms/notifications';
 import { intentLabel } from '@/lib/crm/intents';
 import { getSettings, localizeSettings } from '@/lib/data';
 import { makeRefCode } from '@/lib/format';
 import { DEFAULT_LANG, getDict, isLang, type Lang } from '@/lib/i18n';
 import { adminNotificationEmail, clientAutoReplyEmail, sendMail, smtpConfigured } from '@/lib/mail';
 import { contactEmail } from '@/lib/public-contacts';
-import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/security/ingress';
+import { allow } from '@/lib/security/rate-limit';
 import { withDefaults } from '@/lib/settings';
 import { checkUploads, discardSavedUploads, maxUploadBytes, publicUploadsEnabled, saveUploads } from '@/lib/uploads';
 import { firstErrors, formToObject, makeInquirySchema } from '@/lib/validation';
@@ -30,7 +32,7 @@ export async function POST(request: Request) {
   let lang: Lang = isLang(urlLang) ? urlLang : DEFAULT_LANG;
   let t = getDict(lang).api;
 
-  if (!rateLimit(`inquiry:${ip}`, 5, 10 * 60 * 1000)) {
+  if (!(await allow('inquiry', ip))) {
     return NextResponse.json({ ok: false, message: t.throttled }, { status: 429 });
   }
 
@@ -360,6 +362,21 @@ export async function POST(request: Request) {
       console.error(`[inquiry] ${refCode} saved; notification record failed`);
     }
   }
+
+  // GP-07.3 — the in-app alert. Addressed to the permission rather than to a person, so
+  // whoever works leads sees it without anybody maintaining a recipient list, and nobody
+  // without that permission sees it at all. It carries the reference and nothing else: no
+  // name, no address and no requirement text goes into a notification.
+  await notify({
+    kind: 'lead_created',
+    title: `New enquiry ${refCode}`,
+    body: 'Open the lead to see who it is from and what they asked for.',
+    link: `/admin/leads/${inquiryId}`,
+    resourceType: 'lead',
+    resourceId: String(inquiryId),
+    requiredPermission: 'leads.view',
+    dedupeKey: `lead_created:${inquiryId}`,
+  });
 
   return NextResponse.json({ ok: true, ref: refCode, leadEvent: sharedLeadEventId });
 }

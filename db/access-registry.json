@@ -1,0 +1,113 @@
+{
+  "$comment": [
+    "GP-07.4 — the authoritative permission registry.",
+    "",
+    "This file is read by two things and written by hand: src/lib/access/permissions.ts",
+    "imports it so the application checks exactly these keys, and scripts/sync-access.mjs",
+    "loads it to populate admin_permissions and the preset role grants. Keeping it as data",
+    "rather than as a TypeScript constant is what stops the code and the database from",
+    "disagreeing about which permissions exist.",
+    "",
+    "A permission that is not here cannot be granted. A permission the code checks but that",
+    "is missing here fails the registry test in tests/unit/gp07-access.test.ts.",
+    "",
+    "`sensitive: true` means every use is written to the audit trail."
+  ],
+  "groups": [
+    { "key": "intelligence", "label": "Business intelligence" },
+    { "key": "website", "label": "Website and content" },
+    { "key": "crm", "label": "Lead management" },
+    { "key": "marketing", "label": "Marketing and advertising" },
+    { "key": "seo", "label": "Search visibility" },
+    { "key": "comms", "label": "Communication" },
+    { "key": "access", "label": "Users and access" },
+    { "key": "security", "label": "Security and audit" },
+    { "key": "system", "label": "System settings" }
+  ],
+  "permissions": [
+    { "key": "dashboard.view", "group": "intelligence", "label": "Open the dashboard", "description": "See the management overview and its headline figures." },
+    { "key": "reports.view", "group": "intelligence", "label": "Read reports", "description": "Open the reporting workspace, with date ranges and period comparison." },
+    { "key": "dashboard.company_metrics", "group": "intelligence", "label": "See company-wide figures", "description": "Dashboard and lead totals counted across the whole business, not only the leads this administrator may open. Without it the figures are counted inside the administrator’s own record scope. It does not open any individual lead, customer detail, attachment or message." },
+
+    { "key": "content.view", "group": "website", "label": "View website content", "description": "Open the CMS workspaces." },
+    { "key": "content.edit", "group": "website", "label": "Edit website content", "description": "Create and change pages, services, products, projects, case studies and every other CMS record." },
+    { "key": "content.publish", "group": "website", "label": "Publish and unpublish", "description": "Make content live, or take it off the website.", "sensitive": true },
+    { "key": "media.view", "group": "website", "label": "View the media library", "description": "Browse uploaded media." },
+    { "key": "media.manage", "group": "website", "label": "Manage media", "description": "Upload, replace and delete media assets." },
+
+    { "key": "leads.view", "group": "crm", "label": "Open the leads workspace", "description": "See the pipeline. Which leads are visible is decided separately by lead scope." },
+    { "key": "leads.edit", "group": "crm", "label": "Work a lead", "description": "Change stage, priority, notes and follow-ups on a lead that is in scope." },
+    { "key": "leads.assign", "group": "crm", "label": "Assign leads", "description": "Set or change which administrator owns a lead." },
+    { "key": "leads.qualify", "group": "crm", "label": "Qualify leads", "description": "Record and override the qualification assessment." },
+    { "key": "leads.delete", "group": "crm", "label": "Delete a lead", "description": "Remove an inquiry and everything attached to it. Irreversible.", "sensitive": true },
+    { "key": "leads.files", "group": "crm", "label": "Open lead attachments", "description": "Download the files a customer attached to an inquiry.", "sensitive": true },
+    { "key": "leads.view_all", "group": "crm", "label": "See every lead", "description": "Record-level override: see leads regardless of assignment. Without it, lead scope applies." },
+
+    { "key": "marketing.view", "group": "marketing", "label": "Read marketing analytics", "description": "Visitors, sessions, acquisition, campaigns, funnel and attribution." },
+    { "key": "marketing.links", "group": "marketing", "label": "Build campaign links", "description": "Generate and manage tracked campaign links." },
+    { "key": "marketing.integrations", "group": "marketing", "label": "Configure advertising destinations", "description": "Change advertising and analytics integration settings. Activation itself is a production gate.", "sensitive": true },
+    { "key": "consent.view", "group": "marketing", "label": "Read consent reporting", "description": "Consent decisions and policy state." },
+    { "key": "consent.manage", "group": "marketing", "label": "Manage the consent policy", "description": "Change the consent policy and its categories. A change can re-ask every visitor.", "sensitive": true },
+
+    { "key": "seo.view", "group": "seo", "label": "Open the SEO workspace", "description": "Metadata, diagnostics and sitemap eligibility." },
+    { "key": "seo.edit", "group": "seo", "label": "Edit SEO metadata", "description": "Titles, descriptions, canonicals, indexing and sharing metadata." },
+    { "key": "seo.redirects", "group": "seo", "label": "Manage redirects", "description": "Create, change and disable URL redirects.", "sensitive": true },
+
+    { "key": "comms.view", "group": "comms", "label": "Read communication history", "description": "See what was sent or logged for a lead that is in scope." },
+    { "key": "comms.log", "group": "comms", "label": "Log a communication", "description": "Record a call, meeting or message that happened outside this system." },
+    { "key": "comms.send", "group": "comms", "label": "Send an email to a lead", "description": "Compose, preview and send an individual lead email.", "sensitive": true },
+    { "key": "comms.templates", "group": "comms", "label": "Manage email templates", "description": "Edit the bilingual templates individual emails are written from.", "sensitive": true },
+    { "key": "notifications.view", "group": "comms", "label": "Open the notification centre", "description": "See operational alerts addressed to this administrator or to their role." },
+
+    { "key": "admins.view", "group": "access", "label": "View administrators", "description": "See the list of administrator accounts and their roles." },
+    { "key": "admins.manage", "group": "access", "label": "Manage administrators", "description": "Create, disable and reactivate accounts, and provision credentials.", "sensitive": true },
+    { "key": "roles.view", "group": "access", "label": "View roles", "description": "See roles and what each one is permitted to do." },
+    { "key": "roles.manage", "group": "access", "label": "Manage roles", "description": "Create roles and change which permissions they carry.", "sensitive": true },
+    { "key": "sessions.revoke", "group": "access", "label": "Revoke sessions", "description": "Sign an administrator out of every device immediately.", "sensitive": true },
+
+    { "key": "audit.view", "group": "security", "label": "Read the audit trail", "description": "See who did what. Restricted, because the trail itself is sensitive." },
+    { "key": "security.view", "group": "security", "label": "Open security diagnostics", "description": "Configuration and operational state, with no secret values." },
+
+    { "key": "settings.view", "group": "system", "label": "View business settings", "description": "Read the business configuration." },
+    { "key": "settings.edit", "group": "system", "label": "Edit business settings", "description": "Change the business configuration.", "sensitive": true }
+  ],
+  "rolePresets": {
+    "$comment": "Proposed operational defaults, editable by the owner. The owner role is deliberately absent: `admin_roles.is_owner` is its grant, so it carries every permission including ones added by a later release.",
+    "administrator": [
+      "dashboard.view", "reports.view",
+      "content.view", "content.edit", "content.publish", "media.view", "media.manage",
+      "leads.view", "leads.edit", "leads.assign", "leads.qualify", "leads.files", "leads.view_all",
+      "marketing.view", "marketing.links", "consent.view",
+      "seo.view", "seo.edit",
+      "comms.view", "comms.log", "comms.send", "notifications.view",
+      "settings.view"
+    ],
+    "content_manager": [
+      "dashboard.view",
+      "content.view", "content.edit", "content.publish", "media.view", "media.manage",
+      "seo.view", "seo.edit",
+      "notifications.view"
+    ],
+    "crm_operator": [
+      "dashboard.view", "reports.view",
+      "leads.view", "leads.edit", "leads.qualify", "leads.files",
+      "comms.view", "comms.log", "comms.send", "notifications.view"
+    ],
+    "marketing_operator": [
+      "dashboard.view", "reports.view",
+      "marketing.view", "marketing.links", "consent.view",
+      "seo.view",
+      "notifications.view"
+    ],
+    "analyst": [
+      "dashboard.view", "reports.view",
+      "marketing.view", "consent.view", "seo.view",
+      "content.view", "media.view", "leads.view"
+    ]
+  },
+  "leadScopes": [
+    { "key": "assigned", "label": "Assigned leads only", "description": "Only leads this administrator owns." },
+    { "key": "unassigned", "label": "Assigned and unassigned", "description": "Their own leads, plus leads nobody owns yet — so a new inquiry can be picked up." },
+    { "key": "all", "label": "Every lead", "description": "No record-level restriction. Equivalent to holding leads.view_all." }
+  ]
+}

@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import { InlineMessage } from '@/components/admin/kit/feedback';
 import { MetricCard } from '@/components/admin/kit/MetricCard';
 import { Pill } from '@/components/admin/kit/status';
@@ -32,7 +32,7 @@ const STATUS_TONE: Record<string, Tone> = {
 };
 
 export default async function DiagnosticsPage() {
-  await requireAdmin();
+  await requirePermission('marketing.view');
 
   const [coverage, events, consent, policy, settings, integrations, deliveries] = await Promise.all([
     trackingCoverage(),

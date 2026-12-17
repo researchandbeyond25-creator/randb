@@ -32,6 +32,22 @@ const LANGS = [
 test.describe('GP-06 consent interface', () => {
   test.describe.configure({ timeout: 90_000 });
 
+  /**
+   * Compile both language roots once, outside any test's budget.
+   *
+   * The banner is client-rendered after it asks the server for the current decision, so on a
+   * cold development server the first navigation pays for compiling the route *and* waits
+   * for that round trip inside a five-second visibility budget. That is a cold-start cost,
+   * not a defect, and the fix the project already uses for it is to warm the route here
+   * rather than to raise the timeout and lose the signal.
+   */
+  test.beforeAll(async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL });
+    const page = await context.newPage();
+    for (const lang of LANGS) await page.goto(lang.path, { waitUntil: 'domcontentloaded' });
+    await context.close();
+  });
+
   for (const lang of LANGS) {
     test(`keyboard and focus — ${lang.code}`, async ({ page }) => {
       await page.goto(lang.path);

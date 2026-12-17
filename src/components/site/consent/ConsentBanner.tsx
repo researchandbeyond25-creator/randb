@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getDict, type Lang } from '@/lib/i18n';
 
 /**
@@ -330,10 +330,33 @@ export default function ConsentBanner({ lang }: { lang: Lang }) {
  * without becoming one.
  */
 export function ConsentPreferencesButton({ label, className }: { label: string; className?: string }) {
+  /**
+   * Disabled until this component has mounted, deliberately.
+   *
+   * The button is rendered in the server's HTML, but the only thing that answers its event
+   * is a listener the banner registers after hydration. A click in the window between the
+   * two does nothing at all — no dialog, no message, no indication that the visitor's
+   * withdrawal request was dropped. Found by the GP-07 acceptance run, where a click landed
+   * in that window and the preferences never opened.
+   *
+   * A disabled control is the honest state: it does not invite a click it cannot honour,
+   * and it becomes available the moment the dialog can actually open.
+   */
+  // `useSyncExternalStore` is the hydration-safe way to ask "am I on the client yet":
+  // the server snapshot is false, the client snapshot is true, and nothing is set inside
+  // an effect.
+  const ready = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+
   return (
     <button
       type="button"
       className={className}
+      disabled={!ready}
+      aria-disabled={!ready}
       onClick={(event) => {
         window.dispatchEvent(
           new CustomEvent(CONSENT_OPEN_EVENT, { detail: { opener: event.currentTarget } }),

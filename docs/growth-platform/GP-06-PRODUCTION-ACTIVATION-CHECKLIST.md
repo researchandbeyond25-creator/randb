@@ -169,3 +169,37 @@ unset until every row above is satisfied.
 * Not claimed: production advertising readiness.
 * Not resolved by this batch: the pre-existing Zod advisory, credential rotation, trusted
   ingress configuration, shared rate limiting across instances, or production SMTP.
+
+---
+
+## 7. What GP-07 changed in this checklist
+
+GP-07 closed three of the five items the line above left open, and did not close two:
+
+| Item | State after GP-07 |
+| --- | --- |
+| Zod advisory | **Closed** — upgraded to a patched version, validation tests re-run, `npm audit --omit=dev` reports 0. Five development-only advisories remain unresolved and are named in `GP-07-SECURITY-HARDENING.md`. |
+| Shared rate limiting across instances | **Implemented** in PostgreSQL (`rate_limit_buckets`), concurrency-safe, verified with two independent clients locally. Behaviour under real production ingress is still unverified. |
+| Trusted ingress configuration | **Implemented** — `TRUSTED_PROXY_HOPS` / `TRUSTED_CLIENT_IP_HEADER` with spoofable headers refused by default, and a preflight check. **The Hostinger proxy's actual header behaviour has never been observed, so this stays an open production gate.** |
+| Credential rotation | **Not performed.** It is now a mandatory release blocker in `scripts/cloud-preflight.mjs`, which fails the preflight until the owner records that rotation happened and was verified. |
+| Production SMTP | **Still unverified.** GP-07 added the communication centre on top of the existing transport, but every send in GP-07 used the mock transport. |
+
+**New GP-07 activation gates, before the panel is used by more than the owner:**
+
+1. Apply migrations `0008`–`0012` to production after a backup and a verified restore, in that
+   order, following `GP-07-PRODUCTION-MIGRATION-PLAN.md`.
+2. Confirm the owner role migrated onto the correct production administrator record — by id,
+   read from the production `admins` table, never from a name or an email.
+3. Create any further administrator accounts deliberately, with a role chosen per person.
+   **No account was created and no role was assigned to any real person in GP-07.**
+4. Decide `COMMS_LIVE_SEND` deliberately. Until it is `true` **and** SMTP works, every
+   administrator-initiated email is written to the log as a mock send and nothing leaves the
+   host. A first live send should go to an address the owner controls.
+5. Review the `seo_pages` rows and the site defaults before the site is submitted anywhere;
+   a `noindex` left on a managed route is honoured by both the page and the sitemap.
+6. Leave the retention policies disabled until a scheduler actually exists. Nothing in this
+   system runs on a timer, and `npm run retention:review` is a dry run by default.
+
+**Still not claimed after GP-07:** that any page is indexed, that any rich result will appear,
+that any message reached an inbox, that production headers have been observed, or that any
+scheduled cleanup is running.

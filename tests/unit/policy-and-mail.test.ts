@@ -15,6 +15,25 @@ const cms = vi.hoisted(() => ({
   projects: [] as SlugRow[],
   caseStudies: [] as SlugRow[],
   services: [] as SlugRow[],
+  // GP-07.2: a fixed route appears in the sitemap only if its `seo_pages` row says so.
+  // These are the eight rows migration 0010 seeds, which is the state a fresh
+  // installation is in. Only `seoPages` is replaced; the rest of the SEO resolver still
+  // runs, so the policy assertions above keep testing the real fallback behaviour.
+  managed: [
+    { path: '/', in_sitemap: true, noindex: false, sitemap_priority: 1 },
+    { path: '/services', in_sitemap: true, noindex: false, sitemap_priority: 0.9 },
+    { path: '/products', in_sitemap: true, noindex: false, sitemap_priority: 0.8 },
+    { path: '/projects', in_sitemap: true, noindex: false, sitemap_priority: 0.8 },
+    { path: '/case-studies', in_sitemap: true, noindex: false, sitemap_priority: 0.8 },
+    { path: '/privacy', in_sitemap: true, noindex: false, sitemap_priority: 0.3 },
+    { path: '/terms', in_sitemap: true, noindex: false, sitemap_priority: 0.3 },
+    { path: '/cookies', in_sitemap: true, noindex: false, sitemap_priority: 0.3 },
+  ] as { path: string; in_sitemap: boolean; noindex: boolean; sitemap_priority: number }[],
+}));
+
+vi.mock('@/lib/seo/resolve', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/seo/resolve')>()),
+  seoPages: async () => cms.managed,
 }));
 
 vi.mock('@/lib/cms/resolve', () => ({
@@ -32,10 +51,13 @@ const body = (lang: 'bn' | 'en', policy: 'privacy' | 'terms') =>
   policySections(lang, policy).map(([, text]) => text).join('\n');
 
 describe('finalized policy pages', () => {
-  it('publishes both languages without draft labels or a noindex rule', () => {
+  // `policyMetadata` became async in GP-07.2: it reads the owner's per-route SEO overrides
+  // and the site defaults. With no database reachable it falls back to the shipped values,
+  // which is what these assertions check.
+  it('publishes both languages without draft labels or a noindex rule', async () => {
     for (const lang of ['bn', 'en'] as const) {
       for (const policy of ['privacy', 'terms'] as const) {
-        const meta = policyMetadata(lang, policy);
+        const meta = await policyMetadata(lang, policy);
         // A draft-only noindex must not survive into the published pages.
         expect(meta.robots).toBeUndefined();
         expect(String(meta.title)).not.toMatch(/draft|খসড়া/i);
@@ -45,11 +67,11 @@ describe('finalized policy pages', () => {
     }
   });
 
-  it('points canonicals and language alternates at the real policy paths', () => {
+  it('points canonicals and language alternates at the real policy paths', async () => {
     setEnv('SITE_URL', SITE);
     expect(policyPath('bn', 'privacy')).toBe('/privacy');
     expect(policyPath('en', 'terms')).toBe('/en/terms');
-    const meta = policyMetadata('en', 'privacy');
+    const meta = await policyMetadata('en', 'privacy');
     expect(meta.alternates?.canonical).toBe('/en/privacy');
     expect(meta.alternates?.languages).toMatchObject({ bn: '/privacy', en: '/en/privacy' });
     restoreEnv();
@@ -163,6 +185,46 @@ describe('CMS records in the sitemap', () => {
       expect(urls).not.toContain(SITE + path);
       expect(urls).not.toContain(SITE + '/en' + path);
     }
+    restoreEnv();
+  });
+
+  it('drops a route the owner has taken out of the sitemap', async () => {
+    setEnv('SITE_URL', SITE);
+    cms.products = [{ slug: 'atlas', updated: null }];
+    cms.projects = [];
+    cms.caseStudies = [];
+    cms.services = [];
+    cms.managed = cms.managed.map((row) =>
+      row.path === '/products' ? { ...row, in_sitemap: false } : row,
+    );
+    const urls = (await loadSitemap()).map((entry) => entry.url);
+    expect(urls).not.toContain(SITE + '/products');
+    // The detail pages go with it: listing them under a collection the owner removed
+    // would defeat the decision.
+    expect(urls).not.toContain(SITE + '/products/atlas');
+    cms.managed = cms.managed.map((row) => (row.path === '/products' ? { ...row, in_sitemap: true } : row));
+    restoreEnv();
+  });
+
+  it('drops a route the owner marked as hidden from search engines', async () => {
+    setEnv('SITE_URL', SITE);
+    cms.managed = cms.managed.map((row) => (row.path === '/privacy' ? { ...row, noindex: true } : row));
+    const urls = (await loadSitemap()).map((entry) => entry.url);
+    // A page that sends noindex and appears in the sitemap says two different things.
+    expect(urls).not.toContain(SITE + '/privacy');
+    expect(urls).not.toContain(SITE + '/en/privacy');
+    cms.managed = cms.managed.map((row) => (row.path === '/privacy' ? { ...row, noindex: false } : row));
+    restoreEnv();
+  });
+
+  it('takes each route\'s priority from its row rather than from this file', async () => {
+    setEnv('SITE_URL', SITE);
+    cms.managed = cms.managed.map((row) => (row.path === '/terms' ? { ...row, sitemap_priority: 0.6 } : row));
+    const sitemap = await loadSitemap();
+    expect(sitemap.find((entry) => entry.url === SITE + '/terms')?.priority).toBe(0.6);
+    // The English form sits one step below its Bangla original, as every pair does.
+    expect(sitemap.find((entry) => entry.url === SITE + '/en/terms')?.priority).toBe(0.5);
+    cms.managed = cms.managed.map((row) => (row.path === '/terms' ? { ...row, sitemap_priority: 0.3 } : row));
     restoreEnv();
   });
 

@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/access/guard';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
 import { InlineMessage } from '@/components/admin/kit/feedback';
 import { Field, FormActions, FormGrid, FormSection, fieldProps } from '@/components/admin/kit/form';
@@ -65,7 +65,7 @@ function buildLink(origin: string, row: Row): string {
 }
 
 export default async function CampaignLinksPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
-  await requireAdmin();
+  await requirePermission('marketing.links');
   const params = await searchParams;
   // No origin configured locally: the link is shown as a path, rather than invented against a
   // hostname this installation does not actually answer on.

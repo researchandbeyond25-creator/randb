@@ -285,8 +285,9 @@ board; and CRM metrics with written definitions.
 `lead_activities`, `lead_tasks`, `lead_attribution` and `lead_notifications`.
 `status` is retained as a projection of `stage`, written in one place.
 **Not implemented, by instruction:** bulk actions, CSV export, AI or predictive scoring,
-scheduled outbound reminders (no background job runner exists), per-record access isolation
-(assignment records responsibility only — RBAC is GP-17).
+scheduled outbound reminders (no background job runner exists). Per-record access isolation
+was out of GP-05's scope — assignment recorded responsibility only — and **is now enforced**
+by GP-07.4: see `GP-07-IDENTITY-ROLES-AND-PERMISSIONS.md`.
 **Dependencies met:** GP-03 design system reused throughout; GP-12 attribution delivered
 alongside. **Acceptance:** pipeline counts reconcile with `inquiries` because they are the
 same rows; every lead can carry an owner and a next action; nothing claims an outcome that
@@ -372,47 +373,118 @@ advertising readiness. **External approval still required:** Meta Business, Goog
 Three categories with the optional two denied by default, a signed server-side consent cookie,
 server-side enforcement in every collection and delivery path, bilingual banner and preferences
 dialog, footer withdrawal, versioned policy records, bounded retention settings, and an
-eight-check runtime acceptance gate. The rest of GP-17 (users, permissions, audit logs) remains
-outstanding. **Evidence:** `GP-06-CONSENT-AND-PRIVACY-SPEC.md`,
+eight-check runtime acceptance gate. The rest of GP-17 — users, roles, permissions, session
+revocation and the audit log — was delivered in GP-07.4 and GP-07.5; see the GP-17 entry below.
+**Evidence:** `GP-06-CONSENT-AND-PRIVACY-SPEC.md`,
 `tests/unit/gp06-consent.test.ts`, `tests/e2e/gp06-consent-gate.spec.ts`.
 
-## GP-14 — Analytics & Business Intelligence · **Missing**
+## GP-14 — Analytics & Business Intelligence · **Implemented in GP-07.1**
 
-**Exists:** nothing beyond raw `inquiries` rows and 3 public stat counters.
-**DB changes:** none initially — read models over GP-10/11/12 data; add materialized views
-only if query cost demands it.
-**Dependencies:** GP-10, GP-11, GP-12. **Priority:** P3 — Batch 7.
-**Acceptance:** dashboard shows leads, conversion rate and cost-free campaign performance
-for a selectable date range; every figure traceable to a row.
+Five report screens at `/admin/reports` over explicit Asia/Dhaka date ranges, each with the
+same-length previous window for comparison: management overview, lead performance,
+acquisition and demand, team workload, operations health.
+**DB changes:** none. Read models over GP-05 and GP-06 data, reusing
+`src/lib/crm/metrics.ts`, `src/lib/analytics/metrics.ts` and `INTEREST_KINDS`; no duplicate
+metric definition and no competing dashboard — the relative-window dashboard stays, and the
+difference between the two layers is documented.
+**The guarantees:** every denominator and date basis is stated on the page; a zero
+denominator renders as an em dash with its reason, never 0%; a change from zero carries no
+percentage; every query is bounded by the range and the range is bounded to 400 days; no
+report issues a query per row; `reports.view` is checked server-side before any query; no
+report shows a customer name, address, phone number or requirement, and drill-downs enforce
+record-level reach at their destination.
+**Not produced, by anything:** revenue, profit, advertising spend, ROAS, CAC, customer
+lifetime value, payment data, forecasts. The system holds no financial records and the
+acquisition report says so where a spend figure would sit.
+**Evidence:** `GP-07-BUSINESS-INTELLIGENCE-SPEC.md`,
+`tests/unit/gp07-reporting-and-seo.test.ts`.
 
-## GP-15 — SEO Management · **Partial**
+## GP-15 — SEO Management · **Implemented in GP-07.2**
 
-**Exists:** `robots.ts` and `sitemap.ts` (verified live, correct absolute URLs and bn/en
-`hreflang` pairs); `X-Robots-Tag: noindex, nofollow` on `/admin`; legal pages indexable since
-FINAL-01; `src/lib/site-url.ts`.
-**Reusable:** both metadata routes.
-**Missing:** per-page editable title/description; Open Graph and Twitter cards; JSON-LD
-structured data; canonical control; slug-addressable detail pages to rank for.
-**DB changes:** SEO fields on each content table, or a `page_meta` table.
-**Dependencies:** GP-04, GP-18. **Priority:** P3 — Batch 7.
-**Acceptance:** every public URL has an editable unique title and description; valid
-Organization + Service JSON-LD; sitemap covers all published content.
+One resolver (`src/lib/seo/resolve.ts`) decides every page's metadata through a documented
+five-step fallback, and records the source of each decided field for the admin preview. Six
+screens under `/admin/seo`: overview, site defaults, page metadata (eight managed routes with
+a bilingual preview), per-route editor, the redirect registry, and diagnostics.
+**DB changes (0010):** `seo_defaults`, `seo_pages`, `url_redirects`,
+`url_redirect_revisions`; additive SEO columns on the four entity tables. Entity metadata
+stays on the content record, edited where it always was.
+**The guarantees:** a missing field is omitted, never generated; `bn`, `en` and `x-default`
+alternates on every page with Bangla as x-default; `robots` emitted only when it restricts;
+noindex-plus-sitemap refused; canonical and redirect destinations are same-site by CHECK, so
+an open redirect is not expressible; the sitemap honours `in_sitemap`, `noindex` and
+`sitemap_priority`, omits an empty collection, and drops detail pages with their collection;
+structured data is one switch away from silent and carries the per-request CSP nonce.
+**Not claimed:** no page is crawled, no search engine is contacted, no indexing status or
+ranking is reported, and no rich result is promised.
+**Deliberately absent from structured data:** AggregateRating, Review, ratingValue, offers,
+Offer, price, priceRange, award, PostalAddress, hasCredential.
+**Evidence:** `GP-07-SEO-AND-STRUCTURED-DATA-SPEC.md`, `GP-07-REDIRECT-REGISTRY.md`,
+`tests/integration/gp07-redirects.test.ts`, `tests/unit/gp07-reporting-and-seo.test.ts`,
+`tests/unit/policy-and-mail.test.ts`.
 
-## GP-16 — Communication & Follow-up · **Partial**
+## GP-16 — Communication & Follow-up · **Implemented in GP-07.3 (mock-verified)**
 
-**Exists:** `src/lib/mail.ts` — mandatory STARTTLS (`requireTLS` in production unless 465),
-certificate verification, bounded timeouts, `disableFileAccess` / `disableUrlAccess`,
-`smtpConfigured()`, admin notification + client auto-reply templates, honest
-"no email sent" logging; `scripts/verify-smtp.mjs`.
-**Reusable:** the whole transport layer — security posture is already correct.
-**Missing:** SMTP credentials in production (**UNVERIFIED**); templates editable by the
-owner; follow-up sequences; WhatsApp/SMS; send log.
-**DB changes:** new `message_log` (lead_id, channel, template, status, sent_at).
-**Dependencies:** GP-10. **Priority:** P3 — Batch 7. **External:** mail provider credential.
-**Acceptance:** every lead triggers a logged notification; a failed send is visible in the
-panel, never silent.
+The existing `src/lib/mail.ts` transport is reused unchanged. Four screens: the
+communication centre, bilingual template management with revision history, delivery
+diagnostics, and the notification centre; plus a compose-preview-send panel on the lead.
+**DB changes (0009):** `email_templates`, `email_template_revisions`, `lead_communications`,
+`admin_notifications`, `admin_notification_reads`. (0012) widens the lead-activity CHECK by
+one value. `lead_notifications` from GP-04 is read, not replaced.
+**The guarantees:** manual logs, actual dispatch, SMTP acceptance, failures and opened
+contact links are structurally distinguishable — two CHECK constraints refuse any other
+combination; **there is no `delivered` status anywhere**; a template is plain text with a
+fixed placeholder registry and no expression syntax, so there is nothing to execute; header
+injection is stripped from subjects and substituted values; the HTML part escapes both
+customer values and the template's own text; a send is at-most-once by unique index; the
+`comms_send` limit is 20/hour per administrator and fails closed; every action checks
+record-level reach; no message body enters the audit log; notifications are addressed to one
+person or to one permission, with per-administrator read state.
+**Not claimed:** inbox delivery (not observable, and no screen implies it); real-time
+notifications (there is no socket and no polling); scheduled reminders (nothing runs on a
+timer). **No bulk or marketing email exists.**
+**Live sending:** requires SMTP **and** `COMMS_LIVE_SEND=true`, which this batch does not
+set. Every send in this batch used the mock transport. **No real customer communication was
+sent.** SMTP credentials in production remain **UNVERIFIED**.
+**Evidence:** `GP-07-COMMUNICATION-AND-TEMPLATES-SPEC.md`,
+`tests/unit/comms-template.test.ts`, `tests/integration/gp07-communication.test.ts`,
+`tests/integration/inquiry-route.test.ts`.
 
-## GP-17 — Security & Privacy · **Partial**
+## GP-17 — Security & Privacy · **Implemented in GP-07.4 and GP-07.5**
+
+Identity, roles, permissions, record-level lead scope, session revocation and an
+append-only audit trail (0008); a PostgreSQL rate limiter, explicit proxy trust, a
+nonce-based CSP and a diagnostics workspace (0011 and the proxy).
+**The guarantees:** deny by default from one 37-permission registry; the owner role is
+unique by partial index and the last active owner cannot be demoted, disabled or deleted —
+by trigger, not only by application code; owner assignment is by lowest id, never by a name
+or an email from a form; nobody can change their own role; `requireAdmin()` has no call
+sites left; the lead scope is applied inside the query, and the attachment IDOR is closed;
+every audit UPDATE is refused and DELETE only inside a retention run; the Zod advisory is
+resolved by upgrade (`npm audit --omit=dev`: 0) with five dev-only advisories recorded as
+**unresolved**; no raw IP is stored or used as an identity.
+**Not claimed:** nothing about production is reported as healthy; Hostinger proxy behaviour
+is **configured, unverified**; credential rotation is a standing **release blocker** in the
+preflight and was not performed.
+**Evidence:** `GP-07-IDENTITY-ROLES-AND-PERMISSIONS.md`, `GP-07-SECURITY-HARDENING.md`,
+`GP-07-DATA-RETENTION-POLICY.md`, `tests/security/gp07-authorization.test.ts`,
+`tests/security/gp07-ingress.test.ts`.
+
+### The GP-01 §3 findings, as they now stand
+
+| | Finding | State |
+| --- | --- | --- |
+| S1 | default admin account | preflight blocks a seed account in production |
+| S2 | seed `ADMIN_*` env vars | preflight checks they are absent in production |
+| S3 | rotation confirmation | **standing release blocker**, not performed |
+| S4 | zod advisory | **resolved** by upgrade to 4.6.7 |
+| S5 | `TRUSTED_CLIENT_IP_HEADER` | implemented; production behaviour **unverified** |
+| S6 | shared rate-limit store | **implemented** in PostgreSQL |
+| S7 | HSTS + `script-src` CSP | **implemented**, nonce-based, production HSTS |
+| — | admin role model, disable flag, audit log | **implemented** |
+
+---
+
+## GP-17 — Security & Privacy · original baseline entry (superseded above)
 
 **Exists:** HMAC-signed sessions bound to the password hash; `httpOnly` / `sameSite=lax` /
 conditional `secure` cookie; `timingSafeEqual`; `SESSION_SECRET` minimum 32 chars; 5 security

@@ -6,10 +6,10 @@ import ThemeToggle from '../ThemeToggle';
 import { getSettings } from '@/lib/data';
 import { publicContacts } from '@/lib/public-contacts';
 import { getDict, homePath, type Lang } from '@/lib/i18n';
-import { publicSiteUrl } from '@/lib/site-url';
 import { getFooterContent } from '@/lib/cms/resolve';
 import { publicNav } from '@/lib/cms/nav';
 import type { SeoFields } from '@/lib/cms/resolve';
+import { pageMetadata } from '@/lib/seo/metadata';
 
 /**
  * GP-04 — the shell every collection and detail page uses.
@@ -75,9 +75,15 @@ export default async function PageShell({
 /**
  * Metadata for a CMS-backed page.
  *
- * The owner's SEO fields win; where one is empty the record's own title or summary is
- * used, so a page is never published with an empty title. `seo_noindex` is honoured
- * here and in the sitemap, which is the only pair of places a search engine looks.
+ * GP-07.2 moved the decision itself into `src/lib/seo` so that the homepage, the collection
+ * indexes and the legal pages are governed by the same hierarchy as an entity page, and so
+ * that the admin preview reads the resolver rather than reimplementing it. This function is
+ * the bridge: every page already calls it, and it now passes the record's own fields in as
+ * the highest-priority layer.
+ *
+ * It became async in the process. That is unavoidable — site defaults and per-route
+ * overrides live in the database — and it is why each caller's `generateMetadata` now
+ * returns a promise.
  */
 export function cmsMetadata({
   lang,
@@ -92,36 +98,24 @@ export function cmsMetadata({
   fallbackTitle: string;
   fallbackDescription?: string;
   seo?: SeoFields;
-}): Metadata {
-  const origin = publicSiteUrl()?.origin;
-  const title = seo?.title?.trim() || fallbackTitle;
-  const description = seo?.description?.trim() || fallbackDescription || undefined;
-  const bnPath = path;
-  const enPath = `/en${path}`;
-  const self = lang === 'bn' ? bnPath : enPath;
-  const canonical = seo?.canonical?.trim() || self;
-
-  return {
-    title: `${title} | Research & Beyond`,
-    description,
-    robots: seo?.noindex ? { index: false, follow: true } : undefined,
-    alternates: origin
+}): Promise<Metadata> {
+  return pageMetadata({
+    lang,
+    path,
+    fallbackTitle,
+    fallbackDescription,
+    entity: seo
       ? {
-          canonical,
-          languages: { bn: bnPath, en: enPath, 'x-default': bnPath },
+          title: seo.title,
+          description: seo.description,
+          canonical: seo.canonical,
+          noindex: seo.noindex,
+          nofollow: seo.nofollow,
+          ogTitle: seo.ogTitle,
+          ogDescription: seo.ogDescription,
+          ogMediaUrl: seo.ogMedia?.url ?? null,
+          ogMediaAlt: seo.ogMedia?.alt ?? null,
         }
       : undefined,
-    openGraph: {
-      title,
-      description,
-      type: 'website',
-      url: origin ? origin + self : undefined,
-      locale: lang === 'bn' ? 'bn_BD' : 'en_US',
-      images: seo?.ogMedia?.url
-        ? [{ url: origin ? origin + seo.ogMedia.url : seo.ogMedia.url, alt: seo.ogMedia.alt || title }]
-        : origin
-          ? [{ url: origin + '/brand/og.png', width: 1200, height: 630, alt: 'Research & Beyond' }]
-          : undefined,
-    },
-  };
+  });
 }

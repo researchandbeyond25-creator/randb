@@ -1,5 +1,5 @@
+import { requirePermission } from '@/lib/access/guard';
 import Link from 'next/link';
-import { requireAdmin } from '@/lib/auth';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
 import {
   CompletenessMeter,
@@ -69,10 +69,11 @@ const STAGE_GROUPS = [
 ];
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<Query> }) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission('leads.view');
   const params = await searchParams;
 
   const filters: LeadFilters = {
+    viewer: admin,
     q: params.q,
     stage: params.stage,
     priority: params.priority,
