@@ -82,6 +82,13 @@ const GP07_ROUTES = [
   '/admin/security/audit',
 ];;
 
+/**
+ * GP-08.2-R — the two surfaces the follow-up record-scope correction applies to. They are
+ * warmed with the routes above but kept out of `GP07_ROUTES`, which is the permission matrix
+ * and expects one declared verdict per entry.
+ */
+const GP082R_ROUTES = ['/admin', '/admin/leads/follow-ups?view=overdue'];
+
 test.describe.configure({ mode: 'serial' });
 
 test.describe('GP-07 authorization over HTTP', () => {
@@ -149,6 +156,16 @@ test.describe('GP-07 authorization over HTTP', () => {
     );
     [ownFile, otherFile] = files.rows.map((r) => r.id);
 
+    // GP-08.2-R — one overdue follow-up on this operator's lead and one on a foreign lead.
+    // Without the foreign row there is nothing for a widened list to leak, so the
+    // assertions below would pass on an empty screen.
+    await client.query(
+      `INSERT INTO lead_tasks (inquiry_id, title, due_at, channel, priority, status, assigned_to)
+       VALUES ($1, 'ZZ task own',     now() - interval '2 days', 'phone', 'normal', 'pending', $3),
+              ($2, 'ZZ task foreign', now() - interval '3 days', 'phone', 'normal', 'pending', $4)`,
+      [ownLead, otherLead, operator.id, otherOperator.id],
+    );
+
     // Compile every screen the matrix walks, once, as the owner. This hook, not the test,
     // pays for the dev server's first-hit compilation; the matrix then measures only the
     // guard's answer. The owner is allowed everywhere, so a non-200 here would be a broken
@@ -156,7 +173,7 @@ test.describe('GP-07 authorization over HTTP', () => {
     test.setTimeout(240_000);
     const warm = await playwrightRequest.newContext({ baseURL: process.env.E2E_BASE_URL });
     try {
-      for (const route of GP07_ROUTES) {
+      for (const route of [...GP07_ROUTES, ...GP082R_ROUTES]) {
         await warm.get(route, { headers: { cookie: owner.cookie }, maxRedirects: 0 });
       }
     } finally {
@@ -514,6 +531,64 @@ test.describe('GP-07 authorization over HTTP', () => {
         'dashboard.company_metrics',
       ]);
     }
+  });
+
+  /**
+   * GP-08.2-R — the correction, over HTTP, on both affected screens.
+   *
+   * The defect this pins was not theoretical: with `dashboard.company_metrics` granted, the
+   * dashboard's overdue panel and the whole follow-ups workspace listed every follow-up in
+   * the business, each row carrying a reference code, the customer's name and a link to a
+   * lead the viewer may not open. Asserting that the link 404s would miss the point — the
+   * name and the reference are the disclosure. These tests read what the server actually
+   * sent and require those values to be absent from it.
+   */
+  test('company-wide figures do not widen the follow-up lists on either screen', async ({ request }) => {
+    const role = await client.query<{ id: number }>(
+      `SELECT r.id FROM admin_roles r JOIN admins a ON a.role_id = r.id WHERE a.id = $1`,
+      [operator.id],
+    );
+    const foreign = await client.query<{ ref_code: string; name: string }>(
+      'SELECT ref_code, name FROM inquiries WHERE id = $1',
+      [otherLead],
+    );
+    const { ref_code: foreignRef, name: foreignName } = foreign.rows[0];
+    const own = await client.query<{ ref_code: string }>('SELECT ref_code FROM inquiries WHERE id = $1', [ownLead]);
+
+    await client.query('INSERT INTO admin_role_permissions (role_id, permission_key) VALUES ($1, $2)', [
+      role.rows[0].id,
+      'dashboard.company_metrics',
+    ]);
+    try {
+      for (const path of ['/admin', '/admin/leads/follow-ups?view=overdue']) {
+        const response = await as(request, operator.cookie, path);
+        expect(response.status(), `${path} must still open for this operator`).toBe(200);
+        const html = await response.text();
+        expect(html, `${path} leaked a foreign reference code`).not.toContain(foreignRef);
+        expect(html, `${path} leaked a foreign customer name`).not.toContain(foreignName);
+        expect(html, `${path} leaked a foreign follow-up`).not.toContain('ZZ task foreign');
+        expect(html, `${path} must still show this operator's own follow-up`).toContain('ZZ task own');
+      }
+      // The figures themselves are allowed to be company-wide; that is the whole permission.
+      const dashboard = await as(request, operator.cookie, '/admin');
+      expect(await dashboard.text(), 'the counters may speak for the business').toContain('Company-wide.');
+      // And the record routes stay refused, as GP-08.1 established.
+      const lead = await as(request, operator.cookie, `/admin/leads/${otherLead}`);
+      expect(verdict(lead.status(), lead.headers().location)).not.toBe('allowed');
+      const file = await as(request, operator.cookie, `/api/admin/files/${otherFile}`);
+      expect(file.status()).not.toBe(200);
+    } finally {
+      await client.query('DELETE FROM admin_role_permissions WHERE role_id = $1 AND permission_key = $2', [
+        role.rows[0].id,
+        'dashboard.company_metrics',
+      ]);
+    }
+    // Without the grant the screens are unchanged for this operator: still their own leads.
+    const after = await as(request, operator.cookie, '/admin/leads/follow-ups?view=overdue');
+    const html = await after.text();
+    expect(html).toContain('ZZ task own');
+    expect(html).not.toContain(foreignRef);
+    expect(own.rows[0].ref_code, 'fixture sanity: the two references differ').not.toBe(foreignRef);
   });
 
   test('the last active owner cannot be demoted or disabled, even in SQL', async () => {

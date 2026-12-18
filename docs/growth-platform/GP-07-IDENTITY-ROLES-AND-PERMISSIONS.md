@@ -152,17 +152,35 @@ The corrected rule, and it is **one** rule rather than a second authorization sy
 `aggregateScopeClause(identity, alias, nextParam)` in `src/lib/access/session.ts` returns the
 fragment to count inside: `TRUE` when the viewer holds `dashboard.company_metrics` (the owner
 holds every permission, so the owner always does), otherwise exactly the `leadScopeClause`
-fragment that decides which leads they may open. A counter and the list it links to therefore
-cannot disagree, and the restriction is applied **in the query** for the same reason as the
-record-level one: a COUNT filtered afterwards has already counted everything.
+fragment that decides which leads they may open. The restriction is applied **in the query**
+for the same reason as the record-level one: a COUNT filtered afterwards has already counted
+everything.
+
+**Corrected by GP-08.2-R.** This section previously said a counter and the list it links to
+"cannot disagree". That was too strong, and reading it as a requirement produced a real
+authorization defect — a record-bearing follow-up query was handed the aggregate scope so that
+its list would match its counter. The policy is:
+
+> An aggregate counter and a record list each use their own authorized scope. They agree when
+> those scopes are identical, and they deliberately differ when company-wide figures are
+> granted without company-wide record access — the counter then speaks for the business while
+> the list still speaks only for the records this administrator may open.
+
+A screen in that position says which it is showing (`Company-wide.` / `Your leads only.`, and
+on the follow-ups screen `counts company-wide, list your leads only`). Making the list match
+the counter is the defect, not the fix.
 
 Applied in:
 
 * `src/app/admin/(panel)/page.tsx` — every pipeline, work and demand figure, and the
   period comparison;
 * `src/app/admin/(panel)/layout.tsx` — the three sidebar badges;
-* `src/app/admin/(panel)/leads/follow-ups/page.tsx` and `src/lib/crm/tasks.ts` — the
-  follow-up lists and their counts, which carry a lead's reference and the customer's name;
+* `src/app/admin/(panel)/leads/follow-ups/page.tsx` and `src/lib/crm/tasks.ts` — the follow-up
+  **counts** only. The follow-up **lists** carry a lead's reference, the customer's name and the
+  lead's id, so since GP-08.2-R they take `recordScopeClause()` instead: a `RecordScope` carries
+  `kind: 'record'` and no `companyWide`, so the type checker refuses an aggregate scope at a
+  record-bearing query (`listTasks`). The dashboard's lead and follow-up panels additionally
+  require `leads.view` and are not queried without it;
 * `src/app/admin/(panel)/leads/qualification/page.tsx` — the qualification headline counts;
 * `src/lib/crm/metrics.ts` — the scope is a **required argument** on every function that
   counts leads, so a new screen cannot quietly default to the whole business.

@@ -1,5 +1,5 @@
 import { requirePermission } from '@/lib/access/guard';
-import { aggregateScopeClause, can } from '@/lib/access/session';
+import { aggregateScopeClause, can, recordScopeClause } from '@/lib/access/session';
 import Link from 'next/link';
 import { query, queryOne } from '@/lib/db';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -57,13 +57,28 @@ export default async function DashboardPage() {
   const companyWide = scope.companyWide;
   const seesContent = can(admin, 'content.view');
 
+  /**
+   * GP-08.2-R — counted figures and lead records are two different questions.
+   *
+   * `scope` above answers the first. The second is answered by `leads.view` plus
+   * `recordScope`, and the panels that show individual leads and follow-ups are not
+   * fetched at all without it: an administrator may hold `dashboard.view` and even
+   * `dashboard.company_metrics` while holding no right to a single lead record, and a
+   * company-wide total must not become a company-wide list.
+   */
+  const seesLeads = can(admin, 'leads.view');
+  const recordScope = recordScopeClause(admin, 'i', 1);
+
   const [counts, tasks, dueSoon, recent, attention, content, demand] = await Promise.all([
     snapshot('30d', scope),
     taskCounts(admin.id, scope),
-    listTasks('overdue', { ownerId: admin.id, limit: 5, scope }),
-    listLeads({ viewer: admin, sort: 'newest' }, 1),
+    // Record-bearing: the record scope, never the aggregate one, and only with `leads.view`.
+    seesLeads ? listTasks('overdue', { ownerId: admin.id, limit: 5, scope: recordScope }) : Promise.resolve([]),
+    seesLeads ? listLeads({ viewer: admin, sort: 'newest' }, 1) : Promise.resolve(null),
     // What actually needs a person: open, nobody assigned, oldest first.
-    listLeads({ viewer: admin, stage: 'open', owner: 'unassigned', sort: 'oldest' }, 1),
+    seesLeads
+      ? listLeads({ viewer: admin, stage: 'open', owner: 'unassigned', sort: 'oldest' }, 1)
+      : Promise.resolve(null),
     // The website-content panel is CMS information, so it follows the CMS permission
     // rather than this screen's. Someone who cannot open the CMS is not shown its counts.
     seesContent
@@ -93,7 +108,8 @@ export default async function DashboardPage() {
   const change = counts.period_leads - counts.prev_period_leads;
   const conversionRate = rate(counts.period_converted, counts.period_leads);
   const demandMax = demand.reduce((max, row) => Math.max(max, row.n), 0);
-  const recentLeads = recent.rows.slice(0, 6);
+  const recentLeads = recent?.rows.slice(0, 6) ?? [];
+  const attentionRows = attention?.rows.slice(0, 5) ?? [];
 
   return (
     <>
@@ -226,6 +242,7 @@ export default async function DashboardPage() {
 
       <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         {/* --- latest leads ------------------------------------------------- */}
+        {seesLeads ? (
         <Panel className="overflow-hidden">
           <PanelHeader
             title="Latest leads"
@@ -265,9 +282,11 @@ export default async function DashboardPage() {
             </ul>
           )}
         </Panel>
+        ) : null}
 
         <div className="space-y-5">
           {/* --- unassigned queue ------------------------------------------ */}
+          {seesLeads ? (
           <Panel className="overflow-hidden">
             <PanelHeader
               title="Waiting for an owner"
@@ -278,11 +297,11 @@ export default async function DashboardPage() {
                 </Link>
               }
             />
-            {attention.rows.length === 0 ? (
+            {attentionRows.length === 0 ? (
               <EmptyState title="Every open lead has an owner" hint="Nothing is sitting unclaimed." />
             ) : (
               <ul>
-                {attention.rows.slice(0, 5).map((row) => (
+                {attentionRows.map((row) => (
                   <li key={row.id} style={{ borderTop: '1px solid var(--rb-ad-line)' }}>
                     <Link href={`/admin/leads/${row.id}`} className="hover:bg-ad-hover block px-5 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -303,9 +322,10 @@ export default async function DashboardPage() {
               </ul>
             )}
           </Panel>
+          ) : null}
 
           {/* --- overdue follow-ups ----------------------------------------- */}
-          {dueSoon.length > 0 ? (
+          {seesLeads && dueSoon.length > 0 ? (
             <Panel className="overflow-hidden">
               <PanelHeader
                 title="Overdue follow-ups"

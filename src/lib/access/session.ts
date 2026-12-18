@@ -153,7 +153,14 @@ export function leadScopeClause(
  * figure is company-wide only when the viewer holds `dashboard.company_metrics`
  * (the owner holds every permission, so the owner always does). Otherwise the figure is
  * counted inside exactly the same record scope that decides which leads the viewer may
- * open — `leadScopeClause` — so a counter and the list it links to can never disagree.
+ * open — `leadScopeClause`.
+ *
+ * GP-08.2-R — what that does **not** mean. A counter and the list beneath it each use their
+ * own authorized scope. They agree whenever those scopes are identical, and they
+ * deliberately differ when company-wide figures are granted without company-wide record
+ * access: the counter then speaks for the business while the list still speaks only for the
+ * records this administrator may open. Making the list match the counter would be the
+ * defect, not the fix.
  *
  * An administrator whose record scope is already every lead is unaffected: their scope
  * fragment is the constant `TRUE`, which is what company-wide means. Nothing was granted
@@ -181,6 +188,28 @@ export function aggregateScopeClause(
   if (seesCompanyMetrics(identity)) return { sql: 'TRUE', values: [], companyWide: true, viewerId: identity.id };
   const scope = leadScopeClause(identity, alias, nextParam);
   return { ...scope, companyWide: scope.sql === 'TRUE', viewerId: identity.id };
+}
+
+/**
+ * GP-08.2-R — the scope fragment a **record-bearing** query must be written against.
+ *
+ * This is `leadScopeClause` under a name a query boundary can insist on. The distinction it
+ * carries is the whole point: `aggregateScopeClause` may answer `TRUE` for an administrator
+ * whose record scope is narrow, because `dashboard.company_metrics` widens *counted figures*
+ * and nothing else. A query that returns rows carrying a lead id, a reference code, a
+ * customer name, a task detail, a message or attachment metadata must never be filtered by
+ * that fragment.
+ *
+ * The two shapes are deliberately not interchangeable to the type checker: a `RecordScope`
+ * carries `kind: 'record'` and no `companyWide`, so neither can be passed where the other is
+ * expected. A record-bearing query therefore cannot be handed an aggregate scope by
+ * accident, which is exactly how the GP-08.2 defect arose.
+ */
+export type RecordScope = { sql: string; values: unknown[]; kind: 'record' };
+
+export function recordScopeClause(identity: AdminIdentity, alias = 'i', nextParam = 1): RecordScope {
+  const scope = leadScopeClause(identity, alias, nextParam);
+  return { sql: scope.sql, values: scope.values, kind: 'record' };
 }
 
 /** Whether this administrator may open one specific lead. One query, no row returned. */

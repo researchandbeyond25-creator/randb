@@ -207,18 +207,23 @@ describe.skipIf(!CAN_RUN)('GP-08.1 dashboard visibility (isolated namespace)', (
     ]);
   });
 
-  it('follow-up counts and lists are scoped with the same rule', async () => {
+  it('follow-up counts follow the figures permission; the list follows the record scope', async () => {
     const operator = await identity(operatorId);
     const scope = session.aggregateScopeClause(operator, 'i', 1);
     const scoped = await tasks.taskCounts(operator.id, scope);
     const wide = await tasks.taskCounts(operator.id, { sql: 'TRUE', values: [], companyWide: true });
     expect(wide.overdue, 'two overdue follow-ups exist in the business').toBe(2);
     expect(scoped.overdue, 'one of them is on a lead this operator may open').toBe(1);
-    const rows = await tasks.listTasks('overdue', { ownerId: operator.id, scope });
+    // GP-08.2-R — the list takes a record scope. The aggregate scope is not assignable here,
+    // which is the point: `listTasks` returns reference codes and customer names.
+    const rows = await tasks.listTasks('overdue', {
+      ownerId: operator.id,
+      scope: session.recordScopeClause(operator, 'i', 1),
+    });
     expect(rows.map((r) => r.title)).toEqual(['ZZ follow up mine']);
   });
 
-  it('a counter never disagrees with the list it links to', async () => {
+  it('within one scope, a counter agrees with the list it links to', async () => {
     const operator = await identity(operatorId);
     const counts = await metrics.snapshot('all', session.aggregateScopeClause(operator, 'i', 1));
     const listed = await leads.listLeads({ viewer: operator, sort: 'newest' }, 1);

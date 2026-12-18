@@ -112,3 +112,44 @@ in after step 2; or any step would require putting a credential anywhere inside 
 GP-08.3 ends with `CREDENTIALS_ROTATED_VERIFIED=true` set in production **by the owner** and a
 passing preflight. It authorizes nothing after itself: GP-08.4's migration rehearsal is a
 separate gate.
+
+---
+
+## GP-08.2 findings that change this plan (added 2026-12-18)
+
+GP-08.2 inspected production read-only. It rotated nothing, read no secret value and did not set
+`CREDENTIALS_ROTATED_VERIFIED`. Three findings bear on the order of work here.
+
+**1. The database credential in scope is narrower than assumed — and one more is in scope.**
+The application connects as `rb_app`, verified in production: not a superuser, no
+`CREATEROLE`/`CREATEDB`/`REPLICATION`/`BYPASSRLS`, no role memberships, `USAGE` but **no
+`CREATE`** on `public`, and DML only on the seven existing tables. That is the correct shape and
+must survive rotation — rotate the password, never widen the grants. The **privileged Aiven
+account (`avnadmin`)** is also in scope, because GP-08.4 needs it to apply the migrations: it
+must be rotated too, and it must not be given to the running application.
+
+**2. Rotating `SESSION_SECRET` is safe to do before the migration, not after.** Production
+currently has no `admin_sessions` table and exactly one administrator, so there is no session
+state to invalidate and no lockout risk. Rotating it after GP-08.4 would sign every
+administrator out mid-release instead.
+
+**3. SMTP is not configured anywhere this stage could see.** `SMTP_HOST` is empty in the
+cloud-test profile and the production value is owner-only. If production has no SMTP
+credentials there is nothing to rotate; if it does, rotate it and leave verification to the
+later runtime gate. GP-08.2 performed no SMTP authentication and sent no message, and
+configuration presence is not delivery readiness.
+
+**4. R2.** No request was made to R2 in GP-08.2. `scripts/verify-r2.mjs` was inspected and
+deliberately **not** run: it uploads, reads and deletes a real object, which a read-only stage
+may not do. The token's scope was not inspected and should be confirmed as narrow when it is
+rotated. Note also that the private access model depends on configuration the Cloudflare
+dashboard holds: if the bucket's public development URL is enabled, turn it off during this
+stage.
+
+**Order of work, confirmed:** `SESSION_SECRET` → `rb_app` password → `avnadmin` password → R2
+token → SMTP (if present), each verified with a read-only check before the next, and
+`CREDENTIALS_ROTATED_VERIFIED=true` set by the owner only at the end. Alongside it, settle
+blocker **BLK-05**: run `scripts/cloud-preflight.mjs` against the real production environment —
+it prints no secret value — and confirm that `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`
+are absent from production, since they are obsolete seed-only variables and migration 0008
+selects the owner by internal id, never from the environment.

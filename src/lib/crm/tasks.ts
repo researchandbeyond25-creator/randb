@@ -1,3 +1,4 @@
+import type { RecordScope } from '../access/session';
 import { query, queryOne } from '../db';
 import { BUSINESS_TZ } from './leads';
 import type { MetricScope } from './metrics';
@@ -129,9 +130,24 @@ const VIEW_SQL: Record<TaskView, string> = {
   cancelled: `t.status = 'cancelled'`,
 };
 
+/**
+ * The follow-up rows themselves.
+ *
+ * GP-08.2-R — this is a **record-bearing** query: every row carries `i.ref_code`, the
+ * customer's name, the lead's stage and its id. It therefore takes a {@link RecordScope} and
+ * nothing else. An aggregate scope cannot be passed here — it has no `kind: 'record'` — and
+ * that is the correction: until GP-08.2-R this function accepted the aggregate scope and
+ * skipped filtering entirely whenever it reported `companyWide`, so an administrator holding
+ * `dashboard.company_metrics` with a narrow record scope was shown other administrators'
+ * leads by name and reference. Counting those follow-ups company-wide is allowed
+ * ({@link taskCounts}); listing them is not.
+ *
+ * The caller must also hold the functional permission for lead records (`leads.view`); the
+ * scope narrows which of them, it does not grant the right to any.
+ */
 export async function listTasks(
   view: TaskView,
-  opts: { ownerId?: number | null; mineOnly?: boolean; limit?: number; scope?: MetricScope } = {},
+  opts: { ownerId?: number | null; mineOnly?: boolean; limit?: number; scope?: RecordScope } = {},
 ): Promise<TaskWithLead[]> {
   const where = [VIEW_SQL[view]];
   const values: unknown[] = [];
@@ -139,11 +155,13 @@ export async function listTasks(
     values.push(opts.ownerId);
     where.push(`t.assigned_to = $${values.length}`);
   }
-  // GP-08.1 — a follow-up carries its lead's reference, the customer's name and its stage,
-  // so the list is filtered by the same record scope that decides which leads the viewer
-  // may open. Without a scope the caller gets every follow-up, which is correct only for
-  // a viewer whose scope is already every lead.
-  if (opts.scope && !opts.scope.companyWide) {
+  // GP-08.2-R — a follow-up carries its lead's reference, the customer's name and its stage,
+  // so the list is filtered by the record scope that decides which leads the viewer may
+  // open, always, with no company-wide exception. An administrator whose scope is already
+  // every lead passes `TRUE` here and is unaffected. Omitting the scope entirely is left
+  // possible only for callers that have no viewer at all (there are none in the panel); it
+  // is not a way to widen one.
+  if (opts.scope) {
     const offset = values.length;
     const shifted = opts.scope.sql.replace(/\$(\d+)/g, (_, n) => `$${Number(n) + offset}`);
     where.push(shifted);

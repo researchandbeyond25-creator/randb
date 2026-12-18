@@ -1,5 +1,5 @@
 import { requirePermission } from '@/lib/access/guard';
-import { aggregateScopeClause } from '@/lib/access/session';
+import { aggregateScopeClause, recordScopeClause } from '@/lib/access/session';
 import Link from 'next/link';
 import { cancelTask, completeTask, rescheduleTask } from '@/app/admin/crm-actions';
 import CrmFlash from '@/components/admin/crm/CrmFlash';
@@ -34,13 +34,22 @@ export default async function FollowUpsPage({ searchParams }: { searchParams: Pr
   const view: TaskView = isTaskView(params.view) ? params.view : 'today';
   const mine = params.mine === '1';
 
-  // GP-08.1 — a follow-up names its lead and the customer on it, so both the list and its
-  // counts are taken inside this administrator's record scope unless they hold
-  // `dashboard.company_metrics`.
+  /**
+   * GP-08.2-R — two scopes, deliberately, and they are not the same one.
+   *
+   * The **counts** may be company-wide: `dashboard.company_metrics` is a permission about
+   * counted figures, and someone holding it is allowed to be told how much work the business
+   * has. The **list** may not: every row names a lead and the customer on it, so it is
+   * filtered by the record scope that decides which leads this administrator may open, with
+   * no company-wide exception. When the two differ the header says so, because a total of 40
+   * above a list of 6 is otherwise read as a bug.
+   */
   const scope = aggregateScopeClause(admin, 'i', 1);
+  const recordScope = recordScopeClause(admin, 'i', 1);
+  const countsAreWider = scope.companyWide && recordScope.sql !== 'TRUE';
 
   const [tasks, counts, dueDefault] = await Promise.all([
-    listTasks(view, { ownerId: admin.id, mineOnly: mine, scope }),
+    listTasks(view, { ownerId: admin.id, mineOnly: mine, scope: recordScope }),
     taskCounts(admin.id, scope),
     defaultDueAt(),
   ]);
@@ -65,6 +74,9 @@ export default async function FollowUpsPage({ searchParams }: { searchParams: Pr
             <span className="text-subtle text-[0.82rem]">
               yours: {counts.mine_overdue} overdue, {counts.mine_today} today
             </span>
+            {countsAreWider ? (
+              <span className="text-subtle text-[0.82rem]">· counts company-wide, list your leads only</span>
+            ) : null}
           </>
         }
         actions={

@@ -122,3 +122,52 @@ release until GP-08.4's rehearsal explains it.
 
 GP-08.2 authorizes nothing further. GP-08.3 (credential and security remediation) is a separate
 gate and needs the owner's explicit word.
+
+---
+
+## GP-08.2 execution record (added 2026-12-18, after the stage ran)
+
+This checklist was written before GP-08.2 was authorized. The stage has now run, read-only.
+Verified answers live in `GP-08.2-PRODUCTION-PREFLIGHT-REPORT.md`,
+`GP-08.2-PRODUCTION-MIGRATION-BASELINE.md`, `GP-08.2-RELEASE-COMPATIBILITY-REPORT.md` and
+`GP-08.2-PRODUCTION-BLOCKER-REGISTER.md`. The corrections below are the ones that change what
+this checklist tells a later stage to do.
+
+**1.3 Build command — corrected.** `npm ci --omit=dev` followed by `npm run build` **cannot
+build this application**: `typescript` (for the `@/*` path alias) and `@tailwindcss/postcss`
+(for the CSS pipeline) are devDependencies and are build-time requirements. Verified in a
+disposable extraction of the frozen archive. The sequence is:
+
+```
+npm ci                 # full install — the build needs the dev dependencies
+npm run build          # next build --webpack
+npm prune --omit=dev   # optional, after a successful build
+npm start              # next start
+```
+
+`GP-08-DEPLOYMENT-AND-LIVE-VERIFICATION-PLAN.md` step 6.4 still carries the old sequence and
+needs the same correction (blocker BLK-03).
+
+**Archive format — settled.** Hostinger's Web App archive deploy accepts `.tar.gz`/`.tgz`, so
+the frozen archive needs no repackaging. Its single top folder
+`research-and-beyond-campaign-ready-v1.0/` is handled by the **Root directory** build setting;
+confirm it resolves there, and pin **Node 22.x** (the `engines` field only says `>=20.9.0`, so
+the platform may otherwise pick Node 20).
+
+**2.3 / 2.4 Production migration baseline — produced.** Production is the **GP-01 baseline**:
+7 tables, 0 views, no `schema_migrations`, so all twelve migrations are **pending** and none may
+be presumed applied. The migrations are additive and baseline-compatible. They cannot be run by
+the application role — `rb_app` holds no `CREATE` on the schema or the database, by design — so
+they must be applied with the privileged Aiven account. `scripts/sync-access.mjs` afterwards
+needs DML only and runs as `rb_app`.
+
+**Activation guards — confirmed.** `PUBLIC_UPLOADS_ENABLED` is not enabled in any profile
+inspected, `MARKETING_LIVE_DELIVERY` is not `enabled`, and production has no `consent_records`
+table yet, so no tracking or delivery path can fire. `CREDENTIALS_ROTATED_VERIFIED` remains
+unset and was **not** set by GP-08.2.
+
+**Still unverified after GP-08.2** (no access from this stage): the Hostinger panel's plan,
+deployment identifier, Node version and process settings; the real production environment
+variables; Aiven plan, backup retention and network restrictions; R2 bucket policy, public
+development URL and CORS; SMTP configuration; and the trusted-ingress header chain, which is
+verified after deployment by reading the "Request provenance" checks on `/admin/security`.
