@@ -1,11 +1,11 @@
 import {
   IconChat,
   IconClock,
-  IconLink,
   IconMail,
   IconPhone,
   IconPin,
   IconSend,
+  socialIconFor,
 } from "@/components/icons";
 import { ConsentPreferencesButton } from "@/components/site/consent/ConsentBanner";
 import { telegramLink, whatsappLink } from "@/lib/format";
@@ -166,20 +166,23 @@ export default function Footer({
             <div className="mt-7">
               <h2 className={groupTitle}>{t.footer.follow}</h2>
               <ul className="mt-3 flex gap-2">
-                {socials.map((social) => (
-                  <li key={social.label}>
-                    <a
-                      href={social.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={social.label}
-                      title={social.label}
-                      className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 text-white/75 transition-[transform,border-color,color] duration-300 hover:-translate-y-1 hover:border-brand-orange hover:text-white"
-                    >
-                      <IconLink size={18} />
-                    </a>
-                  </li>
-                ))}
+                {socials.map((social) => {
+                  const SocialIcon = socialIconFor(social.url, social.label);
+                  return (
+                    <li key={social.label}>
+                      <a
+                        href={social.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={social.label}
+                        title={social.label}
+                        className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 text-white/75 transition-[transform,border-color,color] duration-300 hover:-translate-y-1 hover:border-brand-orange hover:text-white"
+                      >
+                        <SocialIcon size={18} />
+                      </a>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
